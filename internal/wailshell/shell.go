@@ -422,6 +422,7 @@ func (r *hostRunner) stop() {
 func (r *hostRunner) switchTo(change func() error) {
 	if err := change(); err != nil {
 		r.showFailure("无法切换 Runtime", err.Error())
+		r.window.SetMenu(r.menu())
 		return
 	}
 	r.mu.Lock()
@@ -432,11 +433,13 @@ func (r *hostRunner) switchTo(change func() error) {
 	launch, err := r.cfg.resolveLaunch()
 	if err != nil {
 		r.showFailure("没有可用的 Runtime", err.Error())
+		r.window.SetMenu(r.menu())
 		return
 	}
 	surface, gen, exited, err := r.boot(launch)
 	if err != nil {
 		r.showFailure("无法启动 Host", err.Error())
+		r.window.SetMenu(r.menu())
 		return
 	}
 	r.watchExit(gen, exited)
@@ -461,6 +464,22 @@ func (r *hostRunner) menu() *application.Menu {
 				r.switchTo(func() error { return r.cfg.Runtimes.Select(item.ID) })
 			})
 		}
+
+		var removable []runtimes.Runtime
+		for _, item := range list {
+			if item.Kind == runtimes.KindManaged {
+				removable = append(removable, item)
+			}
+		}
+		if len(removable) > 0 {
+			remove := choice.AddSubmenu("删除 Runtime")
+			for _, item := range removable {
+				remove.Add(runtimeLabel(item)).OnClick(func(*application.Context) {
+					r.confirmRemove(item)
+				})
+			}
+		}
+
 		choice.AddSeparator()
 		choice.Add("安装 Runtime 文件…").OnClick(func(*application.Context) {
 			path, err := r.app.Dialog.OpenFile().
@@ -532,6 +551,33 @@ func (r *hostRunner) menu() *application.Menu {
 	}
 	ui.Add("退出").OnClick(func(*application.Context) { r.quit() })
 	return menu
+}
+
+// confirmRemove deletes an installed runtime after a confirmation, including
+// its files under the runtime store.
+func (r *hostRunner) confirmRemove(item runtimes.Runtime) {
+	dialog := r.app.Dialog.Question().
+		SetTitle("删除 Runtime").
+		SetMessage("将删除 " + runtimeLabel(item) + " 及其文件，无法恢复。")
+	dialog.AddButton("删除").OnClick(func() { r.removeRuntime(item) })
+	dialog.AddButton("取消").SetAsCancel()
+	dialog.Show()
+}
+
+func (r *hostRunner) removeRuntime(item runtimes.Runtime) {
+	selected, ok := r.cfg.Runtimes.Selected()
+	if ok && selected.ID == item.ID {
+		// Removing the running runtime restarts the Host on whatever remains.
+		go r.switchTo(func() error { return r.cfg.Runtimes.Remove(item.ID) })
+		return
+	}
+	go func() {
+		if err := r.cfg.Runtimes.Remove(item.ID); err != nil {
+			r.showFailure("无法删除 Runtime", err.Error())
+			return
+		}
+		r.window.SetMenu(r.menu())
+	}()
 }
 
 // refreshCatalog fetches the release catalog in the background and rebuilds the
