@@ -66,6 +66,7 @@ type Manager struct {
 	loaded  bool
 	state   state
 	direct  *Runtime
+	legacy  *Runtime
 	catalog catalogCache
 }
 
@@ -102,6 +103,13 @@ func (m *Manager) Load() error {
 			return err
 		}
 		m.direct = &runtime
+	}
+	// A runtime shipped beside the app is the factory default: it only applies
+	// while the store has no persisted selection, so an explicit pick wins.
+	if m.direct == nil && m.ResourcesDir != "" {
+		if legacy, ok := m.LegacyCandidate(); ok {
+			m.legacy = &legacy
+		}
 	}
 	path := filepath.Join(m.Root, stateFileName)
 	data, err := os.ReadFile(path)
@@ -174,9 +182,12 @@ func (m *Manager) Snapshot() (Runtime, bool, []Runtime) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	selected, ok := m.selectedLocked()
-	list := make([]Runtime, 0, len(m.state.Runtimes)+1)
+	list := make([]Runtime, 0, len(m.state.Runtimes)+2)
 	if m.direct != nil {
 		list = append(list, *m.direct)
+	}
+	if m.legacy != nil {
+		list = append(list, *m.legacy)
 	}
 	for _, entry := range m.state.Runtimes {
 		if entry.Dir != "" && entry.Kind == KindManaged {
@@ -197,13 +208,16 @@ func (m *Manager) selectedLocked() (Runtime, bool) {
 	if m.direct != nil {
 		return *m.direct, true
 	}
-	if m.state.Selected == "" {
+	if m.state.Selected != "" {
+		for _, entry := range m.state.Runtimes {
+			if entry.ID == m.state.Selected {
+				return entry, true
+			}
+		}
 		return Runtime{}, false
 	}
-	for _, entry := range m.state.Runtimes {
-		if entry.ID == m.state.Selected {
-			return entry, true
-		}
+	if m.legacy != nil {
+		return *m.legacy, true
 	}
 	return Runtime{}, false
 }
@@ -214,6 +228,9 @@ func (m *Manager) Find(id string) (Runtime, bool) {
 	defer m.mu.Unlock()
 	if m.direct != nil && m.direct.ID == id {
 		return *m.direct, true
+	}
+	if m.legacy != nil && m.legacy.ID == id {
+		return *m.legacy, true
 	}
 	for _, entry := range m.state.Runtimes {
 		if entry.ID == id {
@@ -232,6 +249,9 @@ func (m *Manager) Select(id string) error {
 			return nil
 		}
 		return fmt.Errorf("a direct runtime is already selected")
+	}
+	if m.legacy != nil && m.state.Selected == "" && m.legacy.ID == id {
+		return nil
 	}
 	if _, ok := m.findLocked(id); !ok {
 		return fmt.Errorf("runtime %s is not installed", id)
@@ -303,6 +323,9 @@ func (m *Manager) Remove(id string) error {
 	defer m.mu.Unlock()
 	if m.direct != nil && m.direct.ID == id {
 		return fmt.Errorf("the direct runtime cannot be removed")
+	}
+	if m.legacy != nil && m.legacy.ID == id {
+		return fmt.Errorf("the runtime shipped with the app cannot be removed")
 	}
 	if m.state.Selected == id {
 		return fmt.Errorf("switch to another runtime before removing this one")

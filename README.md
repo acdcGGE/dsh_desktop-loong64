@@ -61,6 +61,8 @@ go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
 
 `dsh-mygo`、`resources/host/` 与 `resources/icon.png` 放在同一目录运行。Linux 的数据目录走 XDG：状态与日志在 `~/.config/dsh-mygo`，缓存与 runtime store 在 `~/.cache/dsh-mygo`。
 
+自包含安装包把 runtime 放在可执行文件旁的 `runtime/`（Node + DSH + `host/` + 旧格式 `manifest.json`）。runtime store 里没有已保存的选择时，壳直接使用它；用户显式选过其他 runtime 后以 store 为准。安装到 `/opt/dsh-mygo`、桌面入口为 `com.acdcgge.dshmygo.desktop`。
+
 交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
 
 ```sh
