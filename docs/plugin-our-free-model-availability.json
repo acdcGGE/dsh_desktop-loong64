@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "at": 1796748795889,
+  "egress": {
+    "ip": "36.153.7.120",
+    "country": "CN"
+  },
+  "results": {
+    "mimo-v2.6-flash-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 1166,
+      "at": 1796748794833
+    },
+    "deepseek-v4.1-flash-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 305,
+      "at": 1796748793973
+    },
+    "iceman-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 732,
+      "at": 1796748794705
+    },
+    "flint-40b-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 293,
+      "at": 1796748794998
+    },
+    "nemotron-3.5-super-vl-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 305,
+      "at": 1796748795138
+    },
+    "nemotron-3.5-lightning-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 294,
+      "at": 1796748795432
+    },
+    "hy4-flash-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 300,
+      "at": 1796748795596
+    },
+    "jev-1.13-free": {
+      "state": "region-blocked",
+      "detail": "This model is not available in your country",
+      "latencyMs": 297,
+      "at": 1796748795295
+    },
+    "seaglass-alpha-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 292,
+      "at": 1796748795724
+    },
+    "subq-savant-1.4-free": {
+      "state": "throttled",
+      "detail": "Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go",
+      "latencyMs": 293,
+      "at": 1796748795889
+    }
+  }
+}

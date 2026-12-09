@@ -1,0 +1,311 @@
+// Package wailshell hosts the DeepSeek Harness web surface in a Wails (WebView2)
+// window. It is the second front end: instead of the native MyGo renderer it
+// loads the Host's own web application, so every plugin's web half is available
+// without a separate panel window.
+//
+// The shell owns exactly four things: start the Host, take the URL and token it
+// prints, show the window, and stop the Host when the window closes. Session
+// state, models and plugins all live behind the web application, not here.
+package wailshell
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html"
+	"log"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"dsh-mygo/internal/host"
+	"dsh-mygo/internal/runtimes"
+)
+
+// Config describes one shell launch. Either Runtimes is set (device runtime
+// store) or Launch is used directly (development and explicit CLI launches).
+type Config struct {
+	Title string
+
+	Runtimes   *runtimes.Manager
+	Launch     host.Config
+	LaunchErr  error
+	Profile    string
+	CWD        string
+	DSHHome    string
+	ProfileDir string
+
+	// PrepareProfile installs the Host bundle into the profile when the launch
+	// comes from the runtime store.
+	PrepareProfile func(string) error
+	// Preflight prepares the profile for direct launches.
+	Preflight        func() error
+	PreflightSummary string
+
+	// PatchDir receives the per-launch web overlay; DataDir is the WebView2
+	// browser data directory. Both belong in the app's own state so a portable
+	// install never writes to the user profile.
+	PatchDir string
+	DataDir  string
+
+	// Icon is the window and taskbar icon, as PNG bytes. Wails only falls back
+	// to it when the executable has no icon resource under the id it looks for,
+	// and the build's icon may land under a different id, so pass it always.
+	Icon []byte
+
+	Width  int
+	Height int
+
+	// StartupTimeout bounds how long the window waits for the Host to print its
+	// URL before giving up.
+	StartupTimeout time.Duration
+	// StopTimeout bounds how long a closing window waits for the Host to exit.
+	StopTimeout time.Duration
+
+	Logf func(format string, args ...any)
+}
+
+func (c *Config) logf(format string, args ...any) {
+	if c.Logf != nil {
+		c.Logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+func (c *Config) profileName() string {
+	if c.Profile != "" {
+		return c.Profile
+	}
+	return "mygo"
+}
+
+func (c *Config) profileDir() string {
+	if c.ProfileDir != "" {
+		return c.ProfileDir
+	}
+	return filepath.Join(c.DSHHome, "profiles", c.profileName())
+}
+
+// resolveLaunch picks the Host invocation, preparing the profile it needs.
+func (c *Config) resolveLaunch() (host.Config, error) {
+	launch := c.Launch
+	if c.Runtimes != nil {
+		// The store has to be read before it can name a runtime: the native
+		// front end does this in Start, and the shell starts no view model.
+		if err := c.Runtimes.Load(); err != nil {
+			return host.Config{}, fmt.Errorf("wails shell: runtime store: %w", err)
+		}
+		if _, ok := c.Runtimes.Selected(); !ok {
+			return host.Config{}, errors.New("wails shell: no DSH runtime is selected; pass -runtime-dir <dir> to use an extracted runtime")
+		}
+		config, bundleDir, _, err := c.Runtimes.Launch(c.profileName(), c.CWD, c.DSHHome)
+		if err != nil {
+			return host.Config{}, err
+		}
+		launch = config
+		if bundleDir != "" && c.PrepareProfile != nil {
+			if err := c.PrepareProfile(bundleDir); err != nil {
+				return host.Config{}, err
+			}
+		}
+	} else {
+		if c.Preflight != nil {
+			if err := c.Preflight(); err != nil {
+				if summary := c.PreflightSummary; summary != "" {
+					return host.Config{}, fmt.Errorf("%s: %w", summary, err)
+				}
+				return host.Config{}, err
+			}
+		}
+		if c.LaunchErr != nil {
+			return host.Config{}, c.LaunchErr
+		}
+		if c.Launch.Command == "" {
+			return host.Config{}, errors.New("wails shell: no host command")
+		}
+	}
+	// The surface has to exist before it can be hosted: the shell always needs
+	// the web bundle, whatever the profile was built for.
+	if err := host.EnsureWebBundle(c.profileDir()); err != nil {
+		return host.Config{}, err
+	}
+	return launch, nil
+}
+
+// loadingPage is the placeholder shown while the Host starts. It is a data URL
+// because no page can be served before the Host's own server is listening.
+func loadingPage() string {
+	const page = `<!doctype html><html><head><meta charset="utf-8"><title>dsh-mygo</title>
+<style>html,body{margin:0;height:100%;background:#0f1115;color:#c9d1d9;
+font:14px/1.6 "Segoe UI",system-ui,sans-serif}#b{height:100%;display:flex;align-items:center;
+justify-content:center;flex-direction:column;gap:18px}#s{width:28px;height:28px;border-radius:50%;
+border:2px solid #30363d;border-top-color:#58a6ff;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}#t{letter-spacing:.4px}#h{color:#6e7681;font-size:12px}</style>
+</head><body><div id="b"><div id="s"></div><div id="t">正在启动 DeepSeek Harness…</div>
+<div id="h">Host 就绪后这里会换成工作界面</div></div></body></html>`
+	return dataURL(page)
+}
+
+// failurePage replaces the spinner with a readable reason. A window that stays
+// blank while the Host is gone misleads more than one that says what happened.
+func failurePage(title, detail string) string {
+	page := `<!doctype html><html><head><meta charset="utf-8"><title>dsh-mygo</title>
+<style>html,body{margin:0;height:100%;background:#0f1115;color:#c9d1d9;
+font:14px/1.6 "Segoe UI",system-ui,sans-serif}#b{height:100%;display:flex;align-items:center;
+justify-content:center;padding:32px;box-sizing:border-box}#m{max-width:640px}#t{font-size:16px;margin-bottom:12px}
+#d{color:#8b949e;white-space:pre-wrap;word-break:break-word}#h{color:#6e7681;font-size:12px;margin-top:18px}</style>
+</head><body><div id="b"><div id="m"><div id="t">` + htmlEscape(title) + `</div><div id="d">` +
+		htmlEscape(detail) + `</div><div id="h">关闭窗口退出，或用「界面 → 退出」。</div></div></div></body></html>`
+	return dataURL(page)
+}
+
+func dataURL(page string) string {
+	return "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(page))
+}
+
+func htmlEscape(value string) string {
+	return html.EscapeString(value)
+}
+
+// Run starts the Host, opens the window and blocks until it closes. It returns
+// the Wails run error; the Host is always stopped before returning.
+func Run(cfg Config) error {
+	if cfg.StartupTimeout <= 0 {
+		cfg.StartupTimeout = 90 * time.Second
+	}
+	if cfg.StopTimeout <= 0 {
+		cfg.StopTimeout = 10 * time.Second
+	}
+	if cfg.Width <= 0 {
+		cfg.Width = 1280
+	}
+	if cfg.Height <= 0 {
+		cfg.Height = 820
+	}
+
+	launch, err := cfg.resolveLaunch()
+	if err != nil {
+		return err
+	}
+	// WebView2 refuses a data directory that does not exist yet; on a first run
+	// the state root itself may be new.
+	if cfg.DataDir != "" {
+		if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+			return fmt.Errorf("wails shell: webview data directory: %w", err)
+		}
+	}
+	if path, err := host.WriteWebPanelPatch(cfg.PatchDir, true); err != nil {
+		cfg.logf("wails shell: web overlay: %v", err)
+	} else if path != "" && host.RunsPrivateHostEntry(launch.Args) {
+		launch.Args = append(append([]string{}, launch.Args...), "--patch", path)
+	}
+
+	urls := make(chan string, 1)
+	launch.OnStderr = func(line string) {
+		if surface, ok := host.WebPanelURL(line); ok {
+			cfg.logf("wails shell: web surface ready")
+			select {
+			case urls <- surface:
+			default:
+			}
+		}
+	}
+
+	supervisor, err := host.Start(context.Background(), launch)
+	if err != nil {
+		return fmt.Errorf("wails shell: start host: %w", err)
+	}
+	cfg.logf("wails shell: host started pid=%d", supervisor.PID())
+	stopped := false
+	stopHost := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.StopTimeout)
+		defer cancel()
+		if err := supervisor.Stop(ctx); err != nil {
+			cfg.logf("wails shell: stop host: %v", err)
+		}
+	}
+
+	app := application.New(application.Options{
+		Name:        "dsh-mygo",
+		Description: "DeepSeek Harness desktop client",
+		Icon:        cfg.Icon,
+		Windows: application.WindowsOptions{
+			// Without this, WebView2 writes its browser data to
+			// %APPDATA%\<exe>, which a portable install must never do.
+			WebviewUserDataPath: cfg.DataDir,
+		},
+	})
+	var once sync.Once
+	quit := func() {
+		once.Do(app.Quit)
+	}
+
+	// The web surface is an external page, so no script of ours runs inside it;
+	// the window menu carries what the shell itself offers.
+	menu := application.NewMenu()
+	ui := menu.AddSubmenu("界面")
+	ui.Add("退出").OnClick(func(*application.Context) { quit() })
+
+	title := cfg.Title
+	if title == "" {
+		title = "dsh-mygo"
+	}
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            title,
+		Width:            cfg.Width,
+		Height:           cfg.Height,
+		MinWidth:         560,
+		MinHeight:        420,
+		URL:              loadingPage(),
+		BackgroundColour: application.NewRGB(15, 17, 21),
+		Windows:          application.WindowsWindow{Menu: menu},
+	})
+	go func() {
+		select {
+		case surface := <-urls:
+			if _, err := url.Parse(surface); err != nil {
+				cfg.logf("wails shell: bad surface url: %v", err)
+				window.SetURL(failurePage("无法打开 Host 界面", err.Error()))
+				return
+			}
+			window.SetURL(surface)
+		case <-time.After(cfg.StartupTimeout):
+			cfg.logf("wails shell: host did not publish its web surface in %s", cfg.StartupTimeout)
+			window.SetURL(failurePage("Host 没有就绪",
+				"在 "+cfg.StartupTimeout.String()+" 内没有收到 web surface 地址。检查日志目录，确认运行时可用后重启。"))
+		}
+	}()
+	go func() {
+		// Keep the window: the reason stays readable, and the menu still quits.
+		err := supervisor.WaitError()
+		cfg.logf("wails shell: host exited: %v", err)
+		window.SetURL(failurePage("Host 已退出", fmt.Sprint(err)))
+	}()
+
+	runErr := app.Run()
+	stopHost()
+	return runErr
+}
+
+// DataDirFor resolves the WebView2 data directory inside the app's state root.
+// An empty root falls back to the default Wails location, which the caller
+// should avoid on a portable install.
+func DataDirFor(stateRoot string) string {
+	if stateRoot == "" {
+		return ""
+	}
+	return filepath.Join(stateRoot, "webview")
+}
+
+// DefaultStopTimeout exposes the stop budget for callers that only log it.
+const DefaultStopTimeout = 10 * time.Second

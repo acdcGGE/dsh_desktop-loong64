@@ -1,0 +1,12 @@
+/build/
+/.env
+/.signing/
+/.mygo/
+/.tmp/
+/node_modules/
+/runtime/node/
+/runtime/node_modules/
+/runtime/host/
+/runtime/manifest.json
+mygo_windows_*.syso
+debug.log

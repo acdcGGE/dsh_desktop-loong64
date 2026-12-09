@@ -1,0 +1,60 @@
+# 开发进度与路线图
+
+> 2026-12-09 起只有一种前端：Wails（WebView2）托管 Host 的 web 应用。本页只记录壳相关的进度、缺口、路线与决策；原生 MyGo UI 的历史已随实现移除，需要时查 git log。
+
+## 1. 结论
+
+当前是**单一 Wails 壳 + 独立 Node/DSH runtime** 的形态：壳 12.3 MB、安装器 4.2 MB、runtime `.tgz` 约 212 MB；窗口只托管 Host 的 web 应用，会话/模型/插件/审批全部在 web 端。
+
+一句话：**壳已经收干净，剩下的都是"装得上、用得顺"的工程问题——干净机器首启（runtime 引导已随原生壳消失）、更新链路、WebView2 依赖与 macOS。**
+
+## 2. 事实快照
+
+| 项 | 值 |
+| --- | --- |
+| 版本 | identifier `com.acdcgge.dshmygo`；repository `acdcGGE/dsh_desktop-loong64`；app/host `0.1.2`；`protocolVersion 1`；DSH `0.2.2-rc.5`；Node 24+ |
+| 壳 | Go + Wails v3.1.0 + WebView2（158.x）；`go tool mygo build` 约 17 s |
+| 产物 | `dsh-mygo.exe` 约 12.3 MB；安装器约 4.2 MB；便携 zip 约 5 MB（exe + `host/` + `icon.png` + `portable`） |
+| 数据目录 | 状态 `%APPDATA%\dsh-mygo`（`logs`、`webview`、`editing-*.json`、`window-state.json`）；缓存/runtime store `%LOCALAPPDATA%\dsh-mygo` |
+| profile | `$DSH_HOME/profiles/mygo`（历史名字，保持不变以免丢会话） |
+| 端到端验收 | `-runtime-dir` 启动：Host pid 存活、3080 两条 ESTABLISHED、WebView2 5 进程、日志 `web surface ready`；退出后归零 |
+| 测试 | `go test ./...` 通过；真实 Host 组合需 `DSH_MYGO_DSH_DIR` |
+
+## 3. 关键变更记录
+
+- **单一前端（2026-12-09）**：主程序 = `startup.Prepare` → `wailshell.Run`。启动序列：解析 launch → `EnsureWebBundle` → 写 web overlay（`--patch`）→ `host.Start` → 读到 surface 行 → `window.SetURL`；90 s 未就绪退出。结束：`shutdown` 后 10 s 内 `Stop`；Host 中途死亡立即关窗；Job Object 保证壳崩则 Host 一起结束。窗口默认 1280×820、最小 560×420、loading 页；菜单只有「界面 → 退出」；不向页面注入脚本。
+- **删除原生前端**：`internal/{view,app,channel,frontend,projection,protocol,interaction,attachment,preferences,i18n,ids,workspace,webpanel}`、`cmd/spike`、旧协议 fixtures 与 fake host；`resources/host` 里的 stdio 协议栈（channel/transport/server 及 12 个模块、10 个测试）与 `mygo-channel` 也一并删除。`-shell`/`-sdk-protocol`/`-session` 按名报错。
+- **体积**：22.3 MB → 16.4 MB（双壳）→ **12.3 MB**；安装器 7.75 MB → **4.2 MB**。
+- **安装标识**：`com.denislov.dshmygo` → `com.acdcgge.dshmygo`，repository 指向 `acdcGGE/dsh_desktop-loong64`。旧安装器不能覆盖升级新包，需先卸载旧版。
+- **安装位置与便携模式（2026-12-08）**：安装器可换盘/换目录；`-portable` 或 exe 旁的 `portable`/`portable.txt` 把 runtime store、`DSH_HOME`、日志、状态与 WebView2 数据放到 exe 旁 `data/`；显式参数与 `DSH_HOME` 环境变量优先。
+- **插件实测（2026-12-09）**：`dsh-our-free-model` 以 `--patch` 注入的面板能作为 web 端插件加载。
+
+## 4. 缺口
+
+**发布阻塞**
+
+- **干净机器首启**：没有已选运行时会报 `no DSH runtime is selected` 退出。必须在 web 侧补首启页（选/导/下 runtime），或让安装器/便携包自带 runtime。
+- **运行时发布验收**：app-only 安装器 + 独立 `.tgz` 的公开下载与 catalog 更新仍需跑通。
+- **签名**：自签名 Authenticode 已接入；无干净机器验收、无 macOS 签名/公证、无 detached signature/增量下载。
+
+**壳层**
+
+- 更新链路（Wails updater）未接入；应用/runtime 更新验证范围未重验。
+- 单实例与深链（`dsh-mygo://`）未实现。
+- WebView2 依赖系统运行时；缺失时的提示与安装引导未做。
+- surface URL 带 token 只走进程内；未限制 Host 只监听回环（需与 Host 侧确认）。
+
+**Host 侧**（web 应用承担，壳不介入）：会话删除/fork、运行中 attach、后台审批/提问、compaction、RPC 级取消、`settings/get|set`、大附件分片等。
+
+**工程**：无三平台矩阵；CI 不含真实 Host 组合；smoke 脚本已改断言但未在干净机器跑过。
+
+## 5. 推荐路线
+
+- **M1 装得上**：web 侧首启页（选已装 DSH / 导入 `.tgz` / 下载）；安装器 smoke 改成"装完 → 首启 → 引导 → 一个 mock 回合"；干净 Windows VM 验收 + 签名校验。
+- **M2 壳的完成度**：单实例 + 深链；启动失败的可读窗口；WebView2 缺失引导；更新器接入。
+- **M3 发布工程**：CI 加真实 Host job 与产物一致性检查；macOS `.app`/`.dmg`、WebKit 壳、公证；干净机器跑通 smoke。
+
+## 6. 未决问题
+
+- 便携包是否随带 runtime（现状：不带，靠 `-runtime-dir`）。
+- 是否需要为上游 `dsh-mygo` 保留兼容的 identifier 迁移（现状：不保留，旧安装需手工卸载）。

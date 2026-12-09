@@ -1,0 +1,74 @@
+# dsh-mygo
+
+DeepSeek Harness 的桌面壳。窗口是 Wails（Windows 上为 WebView2）托管的 DSH web 应用；壳只负责 Host 进程和窗口本身。
+
+## 下载与开始
+
+Windows x64 测试版通过 [GitHub Releases](https://github.com/acdcGGE/dsh_desktop-loong64/releases) 分发。
+
+1. 下载 `dsh-mygo-<版本>-windows-x64-setup.exe` 与对应的 `dsh-mygo-runtime-*.tgz`。
+2. 安装后从开始菜单打开 **dsh-mygo**。当前版本**没有首启引导**：没有可用 runtime 时会报 `no DSH runtime is selected` 并退出，需用下面的参数提供 runtime。
+3. 窗口加载成功后，会话、模型、插件、审批与设置都在 web 应用里。
+
+使用自签名证书，Windows 可能提示 Unknown publisher 或 SmartScreen；用 `Get-FileHash <路径> -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。
+
+## 命令行
+
+| 参数 | 作用 |
+| --- | --- |
+| `-runtime-dir <目录>` | 直接用解压后的 runtime bundle |
+| `-runtime-home <目录>` | 覆盖设备级 runtime store |
+| `-dsh-dir <目录>` | 用 DSH 源码 checkout（`node --import tsx apps/cli/src/bin.ts`） |
+| `-dsh-home <目录>` | 覆盖 `$DSH_HOME`（默认 `~/.dsh`） |
+| `-host-command <exe>` `-host-arg <arg>` | 直接指定 Host 命令（开发/smoke） |
+| `-cwd <目录>` | Host 与初始会话的工作目录 |
+| `-portable` | 数据与 runtime 全部放到 exe 旁 `data/` |
+| `-log-dir` `-ui-state-dir` | 覆盖日志与状态目录（测试） |
+
+`-shell`、`-sdk-protocol`、`-session` 已移除，会按名字报错。
+
+## 便携模式与数据位置
+
+exe 旁放空的 `portable` 或 `portable.txt`，或用 `-portable`：runtime store、`$DSH_HOME`、日志、状态与 WebView2 数据都落在 `data/`。显式参数与 `DSH_HOME` 环境变量优先；目录必须可写。
+
+| 内容 | 位置 |
+| --- | --- |
+| 会话、设置、凭据 | `$DSH_HOME`（默认 `~/.dsh`） |
+| 壳日志、WebView2 数据、窗口状态 | Windows `%APPDATA%\dsh-mygo` |
+| 缓存与 runtime store | Windows `%LOCALAPPDATA%\dsh-mygo` |
+
+## 开发
+
+```sh
+go tool mygo dev                  # 开发运行
+go test ./...                     # Go 单元与集成
+go tool mygo build                # 应用本体 + 安装器，自动签名
+node scripts/build-runtime.mjs    # build/runtime/*.tgz + runtime-catalog.json
+node scripts/smoke-packaged.mjs   # 打包 smoke（需 runtime）
+node scripts/smoke-installer.mjs  # 安装/卸载 smoke（干净环境）
+node --test resources/host/tests/*.test.mjs
+```
+
+真实 Host 集成测试需要 `DSH_MYGO_DSH_DIR` 指向 DSH checkout；未设置时自动 skip。`go tool mygo build` 在 `MYGO_GENERATE` 下运行前端生成步骤；本应用没有绑定，直接退出。
+
+## 签名
+
+首次构建会在 `.signing/` 生成自签名证书（已忽略）；需要 OpenSSL 与 Windows SDK 的 `signtool.exe`。
+
+```sh
+node scripts/self-sign.mjs            # 生成或复用 .signing/dsh-mygo.pfx
+node scripts/self-sign.mjs --trust    # 仅本机信任，便于无警告测试
+node scripts/verify-signatures.mjs
+```
+
+`DSH_MYGO_SIGN=0` 跳过签名，`DSH_MYGO_REQUIRE_SIGNATURE=0` 跳过 smoke 的签名检查。自签名不建立 SmartScreen 信誉，发布时附证书指纹与校验和。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | 进程边界、启动流程、决策 |
+| [docs/roadmap.md](docs/roadmap.md) | 现状、缺口、路线 |
+| [docs/subsystem/](docs/subsystem/) | 壳、Host 监督、profile、运行时、打包、测试 |
+| [LESSONS.md](LESSONS.md) | 经验教训 |
+| [AGENTS.md](AGENTS.md) | 文档路由与硬规则 |
