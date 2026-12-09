@@ -195,9 +195,10 @@ func Prepare(opts Options, useHostDefaults bool) (Plan, error) {
 		return Plan{}, err
 	}
 
-	// The device runtime store is the default; an explicit source, host command
-	// or runtime directory bypasses it for development and smoke tests.
-	direct := opts.HostCommand != "" || opts.DshDir != "" || opts.RuntimeDir != "" || opts.Profile != "mygo"
+	// The device runtime store is the default; an explicit source or host command
+	// bypasses it for development and smoke tests. -runtime-dir does not: it is
+	// an extracted bundle fed to the runtime manager as a session selection.
+	direct := opts.HostCommand != "" || opts.DshDir != "" || opts.Profile != "mygo"
 	if !direct {
 		storeRoot := ""
 		if opts.RuntimeHome != "" {

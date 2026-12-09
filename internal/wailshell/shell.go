@@ -314,6 +314,7 @@ func (r *hostRunner) boot(launch host.Config) (string, int, <-chan error, error)
 	if r.patchPath != "" && host.RunsPrivateHostEntry(launch.Args) {
 		launch.Args = append(append([]string{}, launch.Args...), "--patch", r.patchPath)
 	}
+	launch = useBundledPnpm(launch)
 
 	r.mu.Lock()
 	r.gen++
