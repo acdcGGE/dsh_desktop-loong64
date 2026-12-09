@@ -182,7 +182,9 @@ func Run(cfg Config) error {
 		cfg.StartupTimeout = 90 * time.Second
 	}
 	if cfg.StopTimeout <= 0 {
-		cfg.StopTimeout = 10 * time.Second
+		// The Host ignores stdin EOF while its web panel is mounted, so the
+		// graceful phase is short and the process-group kill does the rest.
+		cfg.StopTimeout = 2 * time.Second
 	}
 	if cfg.Width <= 0 {
 		cfg.Width = 1280
@@ -240,25 +242,37 @@ func Run(cfg Config) error {
 	if title == "" {
 		title = "dsh-mygo"
 	}
+
+	// The surface URL is known before the window exists. WebKit treats a
+	// navigation that starts from an opaque loading page as cross-site, which
+	// withholds the Host's SameSite=Strict session cookie and leaves the window
+	// on its 401 page. Opening straight at the authenticated URL avoids both the
+	// error frame and the extra reload.
+	initialURL := loadingPage()
+	var initialGen int
+	var initialExit <-chan error
+	if launchErr != nil {
+		initialURL = failurePage("没有可用的 Runtime", launchErr.Error())
+	} else if surface, gen, exited, err := runner.boot(launch); err != nil {
+		initialURL = failurePage("无法启动 Host", err.Error())
+	} else {
+		initialURL, initialGen, initialExit = surface, gen, exited
+	}
+
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            title,
 		Width:            cfg.Width,
 		Height:           cfg.Height,
 		MinWidth:         560,
 		MinHeight:        420,
-		URL:              loadingPage(),
+		URL:              initialURL,
 		BackgroundColour: application.NewRGB(15, 17, 21),
 		Windows:          application.WindowsWindow{Menu: menu},
 		Linux:            application.LinuxWindow{Menu: menu, Icon: cfg.Icon},
 	})
 	runner.window = window
-
-	// A missing runtime must not stop the window from opening: the menu is how
-	// the user picks one.
-	if launchErr != nil {
-		runner.showFailure("没有可用的 Runtime", launchErr.Error())
-	} else if err := runner.start(launch); err != nil {
-		runner.showFailure("无法启动 Host", err.Error())
+	if initialExit != nil {
+		runner.watchExit(initialGen, initialExit)
 	}
 
 	runErr := app.Run()
@@ -276,31 +290,25 @@ type hostRunner struct {
 	window    *application.WebviewWindow
 	patchPath string
 
-	mu      sync.Mutex
-	gen     int
-	current *host.Supervisor
+	mu            sync.Mutex
+	gen           int
+	current       *host.Supervisor
+	authenticated bool
 }
 
 func (r *hostRunner) showFailure(title, detail string) {
+	r.mu.Lock()
+	r.authenticated = false
+	r.mu.Unlock()
 	r.window.SetURL(failurePage(title, detail))
 }
 
-// navigate loads the authenticated surface. WebKit treats a navigation that
-// starts from the shell's opaque loading page as cross-site, so the
-// SameSite=Strict session cookie set by the token redirect is withheld and the
-// first load stops at the Host's 401 page. The view is at the Host's origin by
-// then, which makes a second navigation same-site and authenticates it.
-func (r *hostRunner) navigate(surface string, gen int) {
-	r.window.SetURL(surface)
-	time.AfterFunc(1800*time.Millisecond, func() {
-		if !r.live(gen) {
-			return
-		}
-		r.window.SetURL(surface)
-	})
-}
-
-func (r *hostRunner) start(launch host.Config) error {
+// boot starts the Host and waits for its authenticated surface URL. The window
+// is created afterwards, so the first document is never the opaque loading
+// page that makes WebKit drop the Host's SameSite=Strict session cookie. The
+// returned channel carries the Host's wait error for the caller to watch once
+// the window exists.
+func (r *hostRunner) boot(launch host.Config) (string, int, <-chan error, error) {
 	if r.patchPath != "" && host.RunsPrivateHostEntry(launch.Args) {
 		launch.Args = append(append([]string{}, launch.Args...), "--patch", r.patchPath)
 	}
@@ -323,44 +331,67 @@ func (r *hostRunner) start(launch host.Config) error {
 
 	supervisor, err := host.Start(context.Background(), launch)
 	if err != nil {
-		return fmt.Errorf("wails shell: start host: %w", err)
+		return "", gen, nil, fmt.Errorf("wails shell: start host: %w", err)
 	}
 	r.cfg.logf("wails shell: host started pid=%d", supervisor.PID())
 	r.mu.Lock()
 	r.current = supervisor
 	r.mu.Unlock()
 
-	go func() {
-		select {
-		case surface := <-urls:
-			if !r.live(gen) {
-				return
-			}
-			if _, err := url.Parse(surface); err != nil {
-				r.cfg.logf("wails shell: bad surface url: %v", err)
-				r.window.SetURL(failurePage("无法打开 Host 界面", err.Error()))
-				return
-			}
-			r.navigate(surface, gen)
-		case <-time.After(r.cfg.StartupTimeout):
-			if !r.live(gen) {
-				return
-			}
-			r.cfg.logf("wails shell: host did not publish its web surface in %s", r.cfg.StartupTimeout)
-			r.window.SetURL(failurePage("Host 没有就绪",
-				"在 "+r.cfg.StartupTimeout.String()+" 内没有收到 web surface 地址。检查日志目录，确认运行时可用后重启。"))
+	exited := make(chan error, 1)
+	go func() { exited <- supervisor.WaitError() }()
+
+	wait := r.cfg.StartupTimeout
+	if wait > 15*time.Second {
+		wait = 15 * time.Second
+	}
+	select {
+	case surface := <-urls:
+		if _, err := url.Parse(surface); err != nil {
+			r.stop()
+			return "", gen, nil, fmt.Errorf("无法打开 Host 界面: %v", err)
 		}
-	}()
+		r.mu.Lock()
+		r.authenticated = true
+		r.mu.Unlock()
+		return surface, gen, exited, nil
+	case err := <-exited:
+		r.mu.Lock()
+		r.current = nil
+		r.mu.Unlock()
+		return "", gen, nil, fmt.Errorf("Host 已退出: %v", err)
+	case <-time.After(wait):
+		r.cfg.logf("wails shell: host did not publish its web surface in %s", wait)
+		r.stop()
+		return "", gen, nil, fmt.Errorf("在 %s 内没有收到 web surface 地址。检查日志目录，确认运行时可用后重启", wait)
+	}
+}
+
+func (r *hostRunner) watchExit(gen int, exited <-chan error) {
 	go func() {
-		// Keep the window: the reason stays readable, and the menu still works.
-		err := supervisor.WaitError()
+		err := <-exited
 		if !r.live(gen) {
 			return
 		}
 		r.cfg.logf("wails shell: host exited: %v", err)
-		r.window.SetURL(failurePage("Host 已退出", fmt.Sprint(err)))
+		r.showFailure("Host 已退出", fmt.Sprint(err))
 	}()
-	return nil
+}
+
+// navigate loads a surface chosen from the menu. A window that has already
+// authenticated at this origin needs a single navigation; one showing a failure
+// page needs the same-site second pass to get past the 401 landing.
+func (r *hostRunner) navigate(surface string, gen int, reauthenticate bool) {
+	r.window.SetURL(surface)
+	if !reauthenticate {
+		return
+	}
+	time.AfterFunc(1800*time.Millisecond, func() {
+		if !r.live(gen) {
+			return
+		}
+		r.window.SetURL(surface)
+	})
 }
 
 func (r *hostRunner) live(gen int) bool {
@@ -372,6 +403,7 @@ func (r *hostRunner) live(gen int) bool {
 func (r *hostRunner) stop() {
 	r.mu.Lock()
 	r.gen++
+	r.authenticated = false
 	supervisor := r.current
 	r.current = nil
 	r.mu.Unlock()
@@ -390,7 +422,9 @@ func (r *hostRunner) switchTo(change func() error) {
 		r.showFailure("无法切换 Runtime", err.Error())
 		return
 	}
-	r.window.SetURL(loadingPage())
+	r.mu.Lock()
+	wasAuthenticated := r.authenticated
+	r.mu.Unlock()
 	r.stop()
 
 	launch, err := r.cfg.resolveLaunch()
@@ -398,10 +432,13 @@ func (r *hostRunner) switchTo(change func() error) {
 		r.showFailure("没有可用的 Runtime", err.Error())
 		return
 	}
-	if err := r.start(launch); err != nil {
+	surface, gen, exited, err := r.boot(launch)
+	if err != nil {
 		r.showFailure("无法启动 Host", err.Error())
 		return
 	}
+	r.watchExit(gen, exited)
+	r.navigate(surface, gen, !wasAuthenticated)
 	r.window.SetMenu(r.menu())
 }
 
