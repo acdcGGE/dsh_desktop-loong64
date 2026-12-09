@@ -54,27 +54,62 @@ node --test resources/host/tests/*.test.mjs
 
 ### Windows
 
-Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/{host,icon.png,runtime,pnpm}` 复制到 exe 旁。
+Windows 用 WebView2 后端，无需构建标签。
 
-安装包自带 runtime 与 pnpm（`scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 装配进 `resources/`，`prepare-release.mjs` 校验版本）：`<安装目录>\runtime` 含 Node、DSH、`host/` 与 `manifest.json`，store 无选择时直接启动；`<安装目录>\pnpm` 在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd`，插件市场不再依赖系统 pnpm。
+```sh
+go tool mygo build   # -> build/windows-amd64/dsh-mygo.exe + "dsh-mygo Setup <版本> amd64.exe"
+```
 
-窗口菜单「界面 → Runtime」在 Windows 上同样可用：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；「安全模式」可切到 `<profile>-safe`，首次启动失败会弹窗询问。`-runtime-dir` 与 Linux 一致，只作本次会话的选择，不写入 store。
+产物就是安装目录的布局（`host/`、`runtime/`、`pnpm/` 由 `scripts/prepare-app-bundle.mjs` 装配，gitignore）：
+
+```text
+build/windows-amd64/
+├─ dsh-mygo.exe
+├─ icon.png
+├─ host/                @dsh-mygo/host bundle
+├─ runtime/             Node 24 + DSH 闭包
+│  ├─ node/
+│  ├─ node_modules/
+│  ├─ host/
+│  ├─ mygo-host.mjs
+│  └─ manifest.json
+└─ pnpm/                bin/pnpm.cjs、dist/
+```
+
+装完直接启动，runtime 与 pnpm 都在安装目录里；`pnpm.cmd` 生成在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin`，插件市场不依赖系统 pnpm。常用跑法：
+
+```powershell
+.\dsh-mygo.exe -runtime-dir I:\runtime\dsh-0.2.2-rc.5-win32-x64   # 本次会话换 runtime，不写 store
+.\dsh-mygo.exe -portable                                          # 数据与 runtime store 放到 exe 旁 data\
+.\dsh-mygo.exe -dsh-home I:\tmp\dsh-home -log-dir I:\tmp\logs -ui-state-dir I:\tmp\ui
+```
+
+菜单「界面 → Runtime」：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；插件冲突时勾「界面 → 安全模式」切到 `<profile>-safe`，首次启动失败会弹窗询问。
 
 ### Linux
 
-Linux 用 Wails 的 GTK3 + WebKitGTK 4.1 后端，必须带 `gtk3` 构建标签；缺失的开发包用发行版名安装（Arch：`gtk3`、`webkit2gtk-4.1`，Debian/Ubuntu：`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`）。
+GTK3 + WebKitGTK 4.1 后端，必须带 `gtk3` 标签（Arch：`gtk3`、`webkit2gtk-4.1`；Debian/Ubuntu：`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`）。
 
 ```sh
 go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
+cp -r resources/host resources/icon.png build/   # 打包形态：host/ 与 icon.png 在 exe 旁
+./build/dsh-mygo
 ```
 
-`dsh-mygo`、`resources/host/` 与 `resources/icon.png` 放在同一目录运行。Linux 的数据目录走 XDG：状态与日志在 `~/.config/dsh-mygo`，缓存与 runtime store 在 `~/.cache/dsh-mygo`。
+自包含包安装后：
 
-自包含包把 runtime 与 pnpm 放在 exe 旁（`runtime/`：Node + DSH + `host/` + `manifest.json`；`pnpm/`：启动时生成指向所选 runtime Node 的 shim 并置于 PATH 最前）。store 无选择时直接用它；安装到 `/opt/dsh-mygo`，桌面入口 `com.acdcgge.dshmygo.desktop`。
+```text
+/opt/dsh-mygo/
+├─ dsh-mygo
+├─ icon.png
+├─ host/
+├─ runtime/        Node + DSH + host/ + manifest.json
+└─ pnpm/           启动时生成指向所选 runtime Node 的 shim，置于 PATH 最前
+```
 
-菜单「界面 → Runtime」可切换、删除（随包与目录 runtime 除外）、导入 `.tgz`/`.tar.gz`、从 Releases 下载（按平台过滤）、临时选目录。插件冲突时勾选「界面 → 安全模式」或加 `-safe-mode`：在只含基础 bundle 的 `<profile>-safe` 上重启，插件不加载；首次启动失败会弹窗询问。取消即切回原 profile，会话与设置不受影响。
+桌面入口 `com.acdcgge.dshmygo.desktop`；XDG 数据：状态与日志在 `~/.config/dsh-mygo`，缓存与 runtime store 在 `~/.cache/dsh-mygo`。菜单、`-runtime-dir`、`-safe-mode` 行为与 Windows 相同，菜单里的「检查在线版本」按当前平台过滤 runtime 目录。
 
-交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
+交叉编译 loong64：
 
 ```sh
 export GOOS=linux GOARCH=loong64 CGO_ENABLED=1
