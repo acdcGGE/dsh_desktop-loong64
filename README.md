@@ -51,6 +51,28 @@ node --test resources/host/tests/*.test.mjs
 
 真实 Host 集成测试需要 `DSH_MYGO_DSH_DIR` 指向 DSH checkout；未设置时自动 skip。`go tool mygo build` 在 `MYGO_GENERATE` 下运行前端生成步骤；本应用没有绑定，直接退出。
 
+### Linux
+
+Linux 用 Wails 的 GTK3 + WebKitGTK 4.1 后端，必须带 `gtk3` 构建标签；缺失的开发包用发行版名安装（Arch：`gtk3`、`webkit2gtk-4.1`，Debian/Ubuntu：`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`）。
+
+```sh
+go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
+```
+
+`dsh-mygo`、`resources/host/` 与 `resources/icon.png` 放在同一目录运行。Linux 的数据目录走 XDG：状态与日志在 `~/.config/dsh-mygo`，缓存与 runtime store 在 `~/.cache/dsh-mygo`。
+
+交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
+
+```sh
+export GOOS=linux GOARCH=loong64 CGO_ENABLED=1
+export CC=loongarch64-linux-gnu-gcc                      # 带 --sysroot 的包装脚本
+export SYSROOT=/path/to/loong64/sysroot
+export PKG_CONFIG_SYSROOT_DIR=$SYSROOT
+export PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig
+export PKG_CONFIG_ALLOW_CROSS=1
+go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/linux-loong64/dsh-mygo .
+```
+
 ## 签名
 
 首次构建会在 `.signing/` 生成自签名证书（已忽略）；需要 OpenSSL 与 Windows SDK 的 `signtool.exe`。

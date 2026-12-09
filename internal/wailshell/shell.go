@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 
 	"dsh-mygo/internal/host"
 	"dsh-mygo/internal/runtimes"
+	"dsh-mygo/internal/version"
 )
 
 // Config describes one shell launch. Either Runtimes is set (device runtime
@@ -194,8 +196,9 @@ func Run(cfg Config) error {
 		return err
 	}
 	// WebView2 refuses a data directory that does not exist yet; on a first run
-	// the state root itself may be new.
-	if cfg.DataDir != "" {
+	// the state root itself may be new. WebKitGTK manages its own data location,
+	// so the directory only exists on Windows.
+	if cfg.DataDir != "" && runtime.GOOS == "windows" {
 		if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 			return fmt.Errorf("wails shell: webview data directory: %w", err)
 		}
@@ -244,6 +247,12 @@ func Run(cfg Config) error {
 			// %APPDATA%\<exe>, which a portable install must never do.
 			WebviewUserDataPath: cfg.DataDir,
 		},
+		// GTK takes the Wayland surface app_id from the program name, so it has
+		// to carry the release identifier or a .desktop file will not match.
+		Linux: application.LinuxOptions{
+			ProgramName:   "dsh-mygo",
+			ApplicationID: version.Identifier,
+		},
 	})
 	var once sync.Once
 	quit := func() {
@@ -269,6 +278,7 @@ func Run(cfg Config) error {
 		URL:              loadingPage(),
 		BackgroundColour: application.NewRGB(15, 17, 21),
 		Windows:          application.WindowsWindow{Menu: menu},
+		Linux:            application.LinuxWindow{Menu: menu, Icon: cfg.Icon},
 	})
 	go func() {
 		select {
@@ -299,7 +309,8 @@ func Run(cfg Config) error {
 
 // DataDirFor resolves the WebView2 data directory inside the app's state root.
 // An empty root falls back to the default Wails location, which the caller
-// should avoid on a portable install.
+// should avoid on a portable install. Linux does not use it: WebKitGTK keeps
+// its data in the XDG directories, keyed by the application id.
 func DataDirFor(stateRoot string) string {
 	if stateRoot == "" {
 		return ""

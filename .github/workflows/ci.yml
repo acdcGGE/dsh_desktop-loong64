@@ -49,14 +49,18 @@ jobs:
   linux:
     name: Linux Go tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+      - name: Install GTK3 and WebKitGTK headers
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Build
-        run: go build ./...
+        run: go build -tags gtk3 ./...
+      - name: Vet
+        run: go vet -tags gtk3 ./...
       - name: Go tests
-        run: go test ./...
+        run: go test -tags gtk3 ./...

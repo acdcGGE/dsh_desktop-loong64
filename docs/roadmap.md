@@ -22,6 +22,7 @@
 
 ## 3. 关键变更记录
 
+- **Linux 支持（2026-12-09）**：窗口走 Wails 的 GTK3 + WebKitGTK 4.1 后端（`-tags gtk3`），应用标识 `com.acdcgge.dshmygo`、Linux 窗口图标与「界面 → 退出」菜单；数据目录沿用 XDG（`~/.config/dsh-mygo`、`~/.cache/dsh-mygo`）。已交叉编译 loong64（`build/linux-loong64/dsh-mygo`，12 MB），qemu 下动态库全部可解析、`-h` 正常；未在 loong64 真机跑窗口。
 - **单一前端（2026-12-09）**：主程序 = `startup.Prepare` → `wailshell.Run`。启动序列：解析 launch → `EnsureWebBundle` → 写 web overlay（`--patch`）→ `host.Start` → 读到 surface 行 → `window.SetURL`；90 s 未就绪退出。结束：`shutdown` 后 10 s 内 `Stop`；Host 中途死亡立即关窗；Job Object 保证壳崩则 Host 一起结束。窗口默认 1280×820、最小 560×420、loading 页；菜单只有「界面 → 退出」；不向页面注入脚本。
 - **删除原生前端**：`internal/{view,app,channel,frontend,projection,protocol,interaction,attachment,preferences,i18n,ids,workspace,webpanel}`、`cmd/spike`、旧协议 fixtures 与 fake host；`resources/host` 里的 stdio 协议栈（channel/transport/server 及 12 个模块、10 个测试）与 `mygo-channel` 也一并删除。`-shell`/`-sdk-protocol`/`-session` 按名报错。
 - **体积**：22.3 MB → 16.4 MB（双壳）→ **12.3 MB**；安装器 7.75 MB → **4.2 MB**。
@@ -46,7 +47,7 @@
 
 **Host 侧**（web 应用承担，壳不介入）：会话删除/fork、运行中 attach、后台审批/提问、compaction、RPC 级取消、`settings/get|set`、大附件分片等。
 
-**工程**：无三平台矩阵；CI 不含真实 Host 组合；smoke 脚本已改断言但未在干净机器跑过。
+**工程**：无三平台矩阵（Linux 已交叉编译 loong64，未真机验收）；CI 不含真实 Host 组合；smoke 脚本已改断言但未在干净机器跑过。
 
 ## 5. 推荐路线
 

@@ -2,6 +2,7 @@ package wailshell
 
 import (
 	"encoding/base64"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -10,8 +11,9 @@ func TestDataDirForStaysInsideTheStateRoot(t *testing.T) {
 	if got := DataDirFor(""); got != "" {
 		t.Fatalf("empty root = %q, want empty", got)
 	}
-	if got := DataDirFor(`I:\state`); got != `I:\state\webview` {
-		t.Fatalf("data dir = %q", got)
+	root := filepath.Join("state", "root")
+	if got, want := DataDirFor(root), filepath.Join(root, "webview"); got != want {
+		t.Fatalf("data dir = %q, want %q", got, want)
 	}
 }
 

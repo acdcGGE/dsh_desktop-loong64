@@ -10,6 +10,7 @@ import (
 
 const (
 	App             = "0.1.2"
+	Identifier      = "com.acdcgge.dshmygo"
 	Protocol        = 1
 	DSH             = "0.2.2-rc.5"
 	Repository      = "acdcGGE/dsh_desktop-loong64"
