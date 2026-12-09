@@ -294,6 +294,8 @@ type hostRunner struct {
 	gen           int
 	current       *host.Supervisor
 	authenticated bool
+	catalog       *runtimes.CatalogRelease
+	catalogNote   string
 }
 
 func (r *hostRunner) showFailure(title, detail string) {
@@ -460,6 +462,63 @@ func (r *hostRunner) menu() *application.Menu {
 			})
 		}
 		choice.AddSeparator()
+		choice.Add("安装 Runtime 文件…").OnClick(func(*application.Context) {
+			path, err := r.app.Dialog.OpenFile().
+				CanChooseFiles(true).
+				CanChooseDirectories(false).
+				AddFilter("Runtime 包", "*.tgz;*.tar.gz").
+				PromptForSingleSelection()
+			if err != nil || path == "" {
+				return
+			}
+			go r.switchTo(func() error {
+				installed, err := r.cfg.Runtimes.InstallArchive(context.Background(), path, nil)
+				if err != nil {
+					return err
+				}
+				return r.cfg.Runtimes.Select(installed.ID)
+			})
+		})
+
+		r.mu.Lock()
+		catalog := r.catalog
+		catalogNote := r.catalogNote
+		r.mu.Unlock()
+		if catalog != nil {
+			expected := runtimes.CurrentExpected()
+			var entries []runtimes.CatalogEntry
+			for _, entry := range catalog.Catalog.Runtimes {
+				if entry.Platform == expected.Platform && entry.Arch == expected.Arch {
+					entries = append(entries, entry)
+				}
+			}
+			if len(entries) > 0 {
+				download := choice.AddSubmenu("下载 Runtime 版本")
+				for _, entry := range entries {
+					value := entry
+					download.Add("DSH " + value.DSH + " · Node " + value.Node).OnClick(func(*application.Context) {
+						go r.switchTo(func() error {
+							installed, err := r.cfg.Runtimes.InstallDownload(context.Background(), *catalog, value, nil)
+							if err != nil {
+								return err
+							}
+							return r.cfg.Runtimes.Select(installed.ID)
+						})
+					})
+				}
+			}
+			choice.Add("刷新在线版本（" + catalog.Tag + "）").OnClick(func(*application.Context) {
+				r.refreshCatalog()
+			})
+		} else {
+			label := "检查在线版本…"
+			if catalogNote != "" {
+				label = catalogNote
+			}
+			item := choice.Add(label)
+			item.OnClick(func(*application.Context) { r.refreshCatalog() })
+		}
+		choice.AddSeparator()
 		choice.Add("选择 Runtime 目录…").OnClick(func(*application.Context) {
 			dir, err := r.app.Dialog.OpenFile().
 				CanChooseFiles(false).
@@ -473,6 +532,42 @@ func (r *hostRunner) menu() *application.Menu {
 	}
 	ui.Add("退出").OnClick(func(*application.Context) { r.quit() })
 	return menu
+}
+
+// refreshCatalog fetches the release catalog in the background and rebuilds the
+// menu with whichever runtimes match this platform. The running Host and the
+// current page are untouched; the entry only becomes visible on the next menu
+// open.
+func (r *hostRunner) refreshCatalog() {
+	if r.cfg.Runtimes == nil {
+		return
+	}
+	go func() {
+		release, err := r.cfg.Runtimes.FetchCatalog(context.Background(), true)
+		expected := runtimes.CurrentExpected()
+		r.mu.Lock()
+		if err != nil {
+			r.catalog = nil
+			r.catalogNote = "在线版本不可用，点此重试"
+		} else if !catalogHasPlatform(release.Catalog, expected) {
+			r.catalog = nil
+			r.catalogNote = "在线版本没有 " + expected.Platform + "/" + expected.Arch
+		} else {
+			r.catalog = &release
+			r.catalogNote = ""
+		}
+		r.mu.Unlock()
+		r.window.SetMenu(r.menu())
+	}()
+}
+
+func catalogHasPlatform(catalog runtimes.Catalog, expected runtimes.Expected) bool {
+	for _, entry := range catalog.Runtimes {
+		if entry.Platform == expected.Platform && entry.Arch == expected.Arch {
+			return true
+		}
+	}
+	return false
 }
 
 func runtimeLabel(item runtimes.Runtime) string {

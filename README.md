@@ -63,7 +63,7 @@ go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
 
 自包含安装包把 runtime 放在可执行文件旁的 `runtime/`（Node + DSH + `host/` + 旧格式 `manifest.json`）。runtime store 里没有已保存的选择时，壳直接使用它；用户显式选过其他 runtime 后以 store 为准。安装到 `/opt/dsh-mygo`、桌面入口为 `com.acdcgge.dshmygo.desktop`。
 
-窗口菜单「界面 → Runtime」列出全部可用 runtime，点选即重启 Host 切换；「选择 Runtime 目录…」可临时使用任意已解压的 runtime。
+窗口菜单「界面 → Runtime」列出全部可用 runtime，点选即重启 Host 切换；「安装 Runtime 文件…」导入 `.tgz`/`.tar.gz` 并立即切换；「检查在线版本…」从 GitHub Releases 拉取 runtime 目录（按平台过滤，当前发布只有 win32 runtime）；「选择 Runtime 目录…」可临时使用任意已解压的 runtime。
 
 交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
 
