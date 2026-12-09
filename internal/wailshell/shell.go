@@ -42,9 +42,9 @@ type Config struct {
 	DSHHome    string
 	ProfileDir string
 
-	// PrepareProfile installs the Host bundle into the profile when the launch
-	// comes from the runtime store.
-	PrepareProfile func(string) error
+	// PrepareProfile installs the Host bundle into the given profile. Safe mode
+	// starts on a second profile, so the name is part of the request.
+	PrepareProfile func(profile, bundleDir string) error
 	// Preflight prepares the profile for direct launches.
 	Preflight        func() error
 	PreflightSummary string
@@ -62,6 +62,10 @@ type Config struct {
 
 	Width  int
 	Height int
+
+	// SafeMode starts the Host on "<profile>-safe", a profile with no user
+	// plugins, so a broken plugin cannot keep the window from opening.
+	SafeMode bool
 
 	// StartupTimeout bounds how long the window waits for the Host to print its
 	// URL before giving up.
@@ -87,15 +91,22 @@ func (c *Config) profileName() string {
 	return "mygo"
 }
 
-func (c *Config) profileDir() string {
+func (c *Config) profileDir(profile string) string {
 	if c.ProfileDir != "" {
 		return c.ProfileDir
 	}
-	return filepath.Join(c.DSHHome, "profiles", c.profileName())
+	return filepath.Join(c.DSHHome, "profiles", profile)
+}
+
+// safeProfileName is the profile safe mode runs on. It is a sibling of the
+// normal profile, so sessions and other DSH state stay shared while its
+// package.json lists only the base bundles.
+func safeProfileName(profile string) string {
+	return profile + "-safe"
 }
 
 // resolveLaunch picks the Host invocation, preparing the profile it needs.
-func (c *Config) resolveLaunch() (host.Config, error) {
+func (c *Config) resolveLaunch(profile string) (host.Config, error) {
 	launch := c.Launch
 	if c.Runtimes != nil {
 		// The store has to be read before it can name a runtime: the native
@@ -106,13 +117,13 @@ func (c *Config) resolveLaunch() (host.Config, error) {
 		if _, ok := c.Runtimes.Selected(); !ok {
 			return host.Config{}, errors.New("wails shell: no DSH runtime is selected; pass -runtime-dir <dir> to use an extracted runtime")
 		}
-		config, bundleDir, _, err := c.Runtimes.Launch(c.profileName(), c.CWD, c.DSHHome)
+		config, bundleDir, _, err := c.Runtimes.Launch(profile, c.CWD, c.DSHHome)
 		if err != nil {
 			return host.Config{}, err
 		}
 		launch = config
 		if bundleDir != "" && c.PrepareProfile != nil {
-			if err := c.PrepareProfile(bundleDir); err != nil {
+			if err := c.PrepareProfile(profile, bundleDir); err != nil {
 				return host.Config{}, err
 			}
 		}
@@ -134,7 +145,7 @@ func (c *Config) resolveLaunch() (host.Config, error) {
 	}
 	// The surface has to exist before it can be hosted: the shell always needs
 	// the web bundle, whatever the profile was built for.
-	if err := host.EnsureWebBundle(c.profileDir()); err != nil {
+	if err := host.EnsureWebBundle(c.profileDir(profile)); err != nil {
 		return host.Config{}, err
 	}
 	return launch, nil
@@ -200,7 +211,11 @@ func Run(cfg Config) error {
 		cfg.logf("wails shell: web overlay: %v", err)
 	}
 
-	launch, launchErr := cfg.resolveLaunch()
+	initialProfile := cfg.profileName()
+	if cfg.SafeMode {
+		initialProfile = safeProfileName(initialProfile)
+	}
+	launch, launchErr := cfg.resolveLaunch(initialProfile)
 
 	// WebView2 refuses a data directory that does not exist yet; on a first run
 	// the state root itself may be new. WebKitGTK manages its own data location,
@@ -232,7 +247,14 @@ func Run(cfg Config) error {
 		once.Do(app.Quit)
 	}
 
-	runner := &hostRunner{cfg: &cfg, app: app, quit: quit, patchPath: patchPath}
+	runner := &hostRunner{
+		cfg:         &cfg,
+		app:         app,
+		quit:        quit,
+		patchPath:   patchPath,
+		baseProfile: cfg.profileName(),
+		safeMode:    cfg.SafeMode,
+	}
 
 	// The web surface is an external page, so no script of ours runs inside it;
 	// the window menu carries what the shell itself offers.
@@ -296,6 +318,35 @@ type hostRunner struct {
 	authenticated bool
 	catalog       *runtimes.CatalogRelease
 	catalogNote   string
+
+	baseProfile string
+	safeMode    bool
+}
+
+// profile is the DSH profile the next Host start uses.
+func (r *hostRunner) profile() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.safeMode {
+		return safeProfileName(r.baseProfile)
+	}
+	return r.baseProfile
+}
+
+func (r *hostRunner) safeEnabled() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.safeMode
+}
+
+// toggleSafeMode restarts the Host on the plugin-free profile, or back on the
+// normal one. The unsafe branch of a broken plugin usually manifests only at
+// startup, so the switch follows the same stop/start path as a runtime pick.
+func (r *hostRunner) toggleSafeMode() {
+	r.mu.Lock()
+	r.safeMode = !r.safeMode
+	r.mu.Unlock()
+	go r.switchTo(func() error { return nil })
 }
 
 func (r *hostRunner) showFailure(title, detail string) {
@@ -431,7 +482,7 @@ func (r *hostRunner) switchTo(change func() error) {
 	r.mu.Unlock()
 	r.stop()
 
-	launch, err := r.cfg.resolveLaunch()
+	launch, err := r.cfg.resolveLaunch(r.profile())
 	if err != nil {
 		r.showFailure("没有可用的 Runtime", err.Error())
 		r.window.SetMenu(r.menu())
@@ -550,6 +601,10 @@ func (r *hostRunner) menu() *application.Menu {
 			r.switchTo(func() error { return r.cfg.Runtimes.SetDirectDir(dir) })
 		})
 	}
+	ui.AddSeparator()
+	ui.AddCheckbox("安全模式（不加载插件）", r.safeEnabled()).OnClick(func(*application.Context) {
+		r.toggleSafeMode()
+	})
 	ui.Add("退出").OnClick(func(*application.Context) { r.quit() })
 	return menu
 }

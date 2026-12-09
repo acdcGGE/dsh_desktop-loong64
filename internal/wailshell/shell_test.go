@@ -38,7 +38,18 @@ func TestLoadingPageIsSelfContained(t *testing.T) {
 }
 
 func TestResolveLaunchWithoutAHostCommandFails(t *testing.T) {
-	if _, err := (&Config{}).resolveLaunch(); err == nil {
+	if _, err := (&Config{}).resolveLaunch("mygo"); err == nil {
 		t.Fatal("a config with no host command resolved a launch")
+	}
+}
+
+func TestRunnerProfileSafeMode(t *testing.T) {
+	r := &hostRunner{baseProfile: "mygo"}
+	if got := r.profile(); got != "mygo" {
+		t.Fatalf("profile = %q, want mygo", got)
+	}
+	r.safeMode = true
+	if got := r.profile(); got != "mygo-safe" {
+		t.Fatalf("safe profile = %q, want mygo-safe", got)
 	}
 }

@@ -43,6 +43,7 @@ type Options struct {
 	HostCommand string
 	RuntimeHome string
 	RuntimeDir  string
+	SafeMode    bool
 	LogDir      string
 	StateDir    string
 	Portable    bool
@@ -63,6 +64,7 @@ func BindFlags(fs *flag.FlagSet, opts *Options) {
 	fs.StringVar(&opts.LogDir, "log-dir", "", "override the logs directory (testing)")
 	fs.StringVar(&opts.StateDir, "ui-state-dir", "", "override the device-local state directory")
 	fs.BoolVar(&opts.Portable, "portable", false, "keep the runtime, DSH home, logs and state in data beside the executable")
+	fs.BoolVar(&opts.SafeMode, "safe-mode", false, "start with no user plugins (broken plugin recovery)")
 	fs.StringVar(&opts.Shell, "shell", "", "removed: the web surface front end is the only one")
 }
 
@@ -162,7 +164,7 @@ type Plan struct {
 	Preflight        func() error
 	PreflightSummary string
 	RuntimeManager   *runtimes.Manager
-	PrepareProfile   func(string) error
+	PrepareProfile   func(profile, bundleDir string) error
 }
 
 // Prepare resolves paths and the launch composition without creating a window
@@ -220,8 +222,8 @@ func Prepare(opts Options, useHostDefaults bool) (Plan, error) {
 				return Plan{}, fmt.Errorf("resolve runtime directory: %w", err)
 			}
 		}
-		plan.PrepareProfile = func(bundleDir string) error {
-			return host.EnsureProfile(plan.DSHHome, bundleDir, opts.Profile)
+		plan.PrepareProfile = func(profile, bundleDir string) error {
+			return host.EnsureProfile(plan.DSHHome, bundleDir, profile)
 		}
 	} else {
 		plan.Launch, plan.LaunchErr = host.ResolveLaunch(host.LaunchOptions{

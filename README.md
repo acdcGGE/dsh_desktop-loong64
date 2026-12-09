@@ -67,6 +67,8 @@ go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
 
 窗口菜单「界面 → Runtime」列出全部可用 runtime，点选即重启 Host 切换；「删除 Runtime」可删除已安装的 runtime（需确认，随包与目录 runtime 不可删）；「安装 Runtime 文件…」导入 `.tgz`/`.tar.gz` 并立即切换；「检查在线版本…」从 GitHub Releases 拉取 runtime 目录（按平台过滤，当前发布只有 win32 runtime）；「选择 Runtime 目录…」可临时使用任意已解压的 runtime。
 
+插件导致无法启动时，勾选「界面 → 安全模式（不加载插件）」（或启动加 `-safe-mode`）会在 `<profile>-safe` 这个只含基础 bundle 的 profile 上重启，插件市场安装的插件不会加载；取消勾选即切回原 profile。两个 profile 共用 `DSH_HOME`，会话与设置不受影响。
+
 交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
 
 ```sh

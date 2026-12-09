@@ -54,6 +54,7 @@ func main() {
 		Launch:           plan.Launch,
 		LaunchErr:        plan.LaunchErr,
 		Profile:          opts.Profile,
+		SafeMode:         opts.SafeMode,
 		CWD:              plan.CWD,
 		DSHHome:          plan.DSHHome,
 		PrepareProfile:   plan.PrepareProfile,
