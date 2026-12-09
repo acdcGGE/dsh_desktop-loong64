@@ -56,9 +56,9 @@ node --test resources/host/tests/*.test.mjs
 
 Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/{host,icon.png,runtime,pnpm}` 复制到 exe 旁。
 
-安装包自带 runtime 与 pnpm，装完即可启动：`<安装目录>\runtime` 是 Node + DSH + `host/` + `manifest.json` 组成的完整 bundle，store 里没有已保存选择时壳直接用它；用户显式选过其他 runtime 后以 store 为准。`<安装目录>\pnpm` 是完整的 pnpm 包，启动时在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd` 并放到 Host PATH 最前，插件市场不再依赖系统里的 pnpm。
+安装包自带 runtime 与 pnpm，装完即可启动：`<安装目录>\runtime` 完整包含 Node、DSH、`host/` 与 `manifest.json`，store 无选择时直接使用，显式选过其他 runtime 后以 store 为准；`<安装目录>\pnpm` 启动时在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd`，置于 Host PATH 最前，插件市场不再依赖系统 pnpm。
 
-这两个目录由 `scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 上的 pnpm 装配进 `resources/`（已 gitignore），`go tool mygo build` 会把它们打进安装器；`scripts/prepare-release.mjs` 会校验随包 runtime 的 dsh/node/host 版本与 `versions.json` 一致。
+两者由 `scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 装配进 `resources/`（gitignore），`prepare-release.mjs` 校验随包版本与 `versions.json` 一致。
 
 窗口菜单「界面 → Runtime」在 Windows 上同样可用：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；「安全模式」可切到 `<profile>-safe`，首次启动失败会弹窗询问。`-runtime-dir` 与 Linux 一致，只作本次会话的选择，不写入 store。
 

@@ -7,9 +7,9 @@
 | 应用 | Go 二进制 + `host/` bundle + `icon.png` + `runtime/` + `pnpm/` | `dsh-mygo.exe`、`dsh-mygo Setup <ver> amd64.exe` |
 | runtime | Node + DSH + 私有入口 + `host/` + manifest | `.tgz` / `build/runtime/`（独立发布，可选） |
 
-应用版本跟随 DSH 版本（`versions.json` 的 `version` 等于 `dsh`，含 `-rc.N`）；`node scripts/sync-identity.mjs` 把这一决定同步到 `mygo.json`、Go 常量与 host 包，`--check` 供 CI 校验。
+应用版本跟随 DSH（`version` = `dsh`，含 `-rc.N`）；`node scripts/sync-identity.mjs` 同步到 `mygo.json`、Go 常量与 host 包，`--check` 供 CI。
 
-安装器自带 runtime 与 pnpm：`<安装目录>\runtime`、`<安装目录>\pnpm`，store 无选择时直接用它。
+安装器自带 `runtime/` 与 `pnpm/`，store 无选择时直接使用。
 
 ## 应用布局
 
