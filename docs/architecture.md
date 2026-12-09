@@ -32,6 +32,23 @@ dsh-mygo 是 DeepSeek Harness 的桌面壳：用 Wails（Windows 上为 WebView2
 └──────────────────────────────────────────────────────────────┘
 ```
 
+```text
+装好的 Windows 包（默认目录）：
+
+%APPDATA%\dsh-mygo\
+├─ logs\shell.log         Host pid、surface ready、退出原因
+├─ web.patch.yml          传给 Host 的 --patch 覆盖
+└─ webview\               WebView2 用户数据
+
+%LOCALAPPDATA%\dsh-mygo\
+├─ runtimes\              runtime store（导入/下载的 runtime）
+└─ pnpm-bin\pnpm.cmd      Host PATH 最前，指向当前 runtime 的 Node
+
+%USERPROFILE%\.dsh\       $DSH_HOME
+├─ profiles\mygo\
+└─ profiles\mygo-safe\    安全模式：只含基础 bundle
+```
+
 ## 3. 进程与职责
 
 | 进程 | 职责 |
@@ -58,6 +75,13 @@ Profile 是组合根，名为 `mygo`（历史名字，保持不变以免丢失�
 ## 4. 运行流程
 
 - **启动**：`startup.Prepare` 解析 flag 与目录 → `wailshell.Run` 拉起 Host、等 surface 地址、开窗；细节见 [UI 壳层](subsystem/ui-shell.md)。
+
+```sh
+go run . -runtime-dir I:\runtime\dsh-0.2.2-rc.5-win32-x64   # 解压目录，仅本次会话
+go run . -dsh-dir I:\Workspace\dsh                          # DSH checkout（node --import tsx apps/cli/src/bin.ts）
+go run . -portable                                          # 数据全放 exe 旁 data\
+```
+
 - **一个回合**：用户在 web 界面输入 → Host 写 user message → agent loop 调模型与工具 → 流式事件更新界面 → 审批/提问在界面内完成 → idle。壳不参与任何一步，看不到会话内容。
 - **关闭**：关窗先 `shutdown`，10 s 内停 Host、超时强杀；Host 先退出则壳记录并关窗；壳崩溃由 Job Object 连带结束 Host。
 
@@ -77,7 +101,16 @@ Profile 是组合根，名为 `mygo`（历史名字，保持不变以免丢失�
 
 安装器自带 runtime（Node + DSH + host bundle + manifest）与 pnpm，开箱即可启动；同一 runtime 也可作为独立 `.tgz` 分发，按 `protocolVersion`、host 版本与兼容范围校验。细节见 [打包与更新](subsystem/packaging-updates.md) 与 [运行时管理](subsystem/runtime-manager.md)。
 
-测试分四层：Go 单元（flag/目录、launch 解析、Host 监督、runtime store）；壳集成（`-runtime-dir` 启动：Host pid、surface、窗口、退出清理）；Host 集成（真实 `dsh --profile mygo`，需 `DSH_MYGO_DSH_DIR`）；发布阶段（安装包 smoke、签名校验）。见 [测试](subsystem/testing.md)。
+测试分四层，对应用例：
+
+```sh
+go test ./...                        # 单元：flag/目录、launch 解析、Host 监督、runtime store
+node scripts/smoke-packaged.mjs      # 壳集成：-runtime-dir 启动，检查 pid、surface、窗口、退出清理
+DSH_MYGO_DSH_DIR=I:\Workspace\dsh go test ./...   # Host 集成：真实 dsh --profile mygo
+node scripts/smoke-installer.mjs     # 发布：干净环境安装/卸载 + 签名校验
+```
+
+见 [测试](subsystem/testing.md)。
 
 ## 8. 关键决策
 

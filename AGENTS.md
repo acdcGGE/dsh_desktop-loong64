@@ -85,11 +85,14 @@ go run . -host-command <cmd> -host-arg <arg> -dsh-home <临时目录>
 
 ## 验证
 
-- 改壳：`go test ./internal/wailshell`，再用 `-runtime-dir` 实跑一次（窗口出现、`web surface ready`、退出无残留）。
-- 改 Host 边界：`go test ./internal/host ./internal/startup`。
-- 改 runtime/profile：`go test ./internal/runtimes ./internal/host`。
-- 改打包：`go tool mygo build` + 冒烟脚本（干净环境）。
-- 改文档：核对链接、契约自洽；不写成进度口吻。
+```sh
+go test ./internal/wailshell && go run . -runtime-dir <解压目录>   # 改壳：窗口→ web surface ready →退出无残留
+go test ./internal/host ./internal/startup                         # 改 Host 边界
+go test ./internal/runtimes ./internal/host                        # 改 runtime/profile
+go tool mygo build && node scripts/smoke-installer.mjs              # 改打包：干净环境装/卸
+```
+
+改文档：核对链接、契约自洽；不写成进度口吻。
 
 ## 提交
 
