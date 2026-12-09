@@ -56,9 +56,7 @@ node --test resources/host/tests/*.test.mjs
 
 Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/{host,icon.png,runtime,pnpm}` 复制到 exe 旁。
 
-安装包自带 runtime 与 pnpm，装完即可启动：`<安装目录>\runtime` 完整包含 Node、DSH、`host/` 与 `manifest.json`，store 无选择时直接使用，显式选过其他 runtime 后以 store 为准；`<安装目录>\pnpm` 启动时在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd`，置于 Host PATH 最前，插件市场不再依赖系统 pnpm。
-
-两者由 `scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 装配进 `resources/`（gitignore），`prepare-release.mjs` 校验随包版本与 `versions.json` 一致。
+安装包自带 runtime 与 pnpm（`scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 装配进 `resources/`，`prepare-release.mjs` 校验版本）：`<安装目录>\runtime` 含 Node、DSH、`host/` 与 `manifest.json`，store 无选择时直接启动；`<安装目录>\pnpm` 在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd`，插件市场不再依赖系统 pnpm。
 
 窗口菜单「界面 → Runtime」在 Windows 上同样可用：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；「安全模式」可切到 `<profile>-safe`，首次启动失败会弹窗询问。`-runtime-dir` 与 Linux 一致，只作本次会话的选择，不写入 store。
 
@@ -72,13 +70,9 @@ go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/dsh-mygo .
 
 `dsh-mygo`、`resources/host/` 与 `resources/icon.png` 放在同一目录运行。Linux 的数据目录走 XDG：状态与日志在 `~/.config/dsh-mygo`，缓存与 runtime store 在 `~/.cache/dsh-mygo`。
 
-自包含安装包把 runtime 放在可执行文件旁的 `runtime/`（Node + DSH + `host/` + 旧格式 `manifest.json`）。runtime store 里没有已保存的选择时，壳直接使用它；用户显式选过其他 runtime 后以 store 为准。安装到 `/opt/dsh-mygo`、桌面入口为 `com.acdcgge.dshmygo.desktop`。
+自包含包把 runtime 与 pnpm 放在 exe 旁（`runtime/`：Node + DSH + `host/` + `manifest.json`；`pnpm/`：启动时生成指向所选 runtime Node 的 shim 并置于 PATH 最前）。store 无选择时直接用它；安装到 `/opt/dsh-mygo`，桌面入口 `com.acdcgge.dshmygo.desktop`。
 
-自包含包还带一份 pnpm（`<exe>/pnpm`）：启动 Host 时会生成一个指向所选 runtime Node 的 shim 并放到 Host 的 PATH 最前面，插件市场不再依赖系统里是否有可用的 pnpm。
-
-窗口菜单「界面 → Runtime」列出全部可用 runtime，点选即重启 Host 切换；「删除 Runtime」可删除已安装的 runtime（需确认，随包与目录 runtime 不可删）；「安装 Runtime 文件…」导入 `.tgz`/`.tar.gz` 并立即切换；「检查在线版本…」从 GitHub Releases 拉取 runtime 目录（按平台过滤，当前发布只有 win32 runtime）；「选择 Runtime 目录…」可临时使用任意已解压的 runtime。
-
-插件导致无法启动时，首次启动失败会自动弹窗询问是否以安全模式重启；也可以勾选「界面 → 安全模式（不加载插件）」（或启动加 `-safe-mode`）。安全模式在 `<profile>-safe` 这个只含基础 bundle 的 profile 上重启，插件市场安装的插件不会加载；取消勾选即切回原 profile。两个 profile 共用 `DSH_HOME`，会话与设置不受影响。
+菜单「界面 → Runtime」可切换、删除（随包与目录 runtime 除外）、导入 `.tgz`/`.tar.gz`、从 Releases 下载（按平台过滤）、临时选目录。插件冲突时勾选「界面 → 安全模式」或加 `-safe-mode`：在只含基础 bundle 的 `<profile>-safe` 上重启，插件不加载；首次启动失败会弹窗询问。取消即切回原 profile，会话与设置不受影响。
 
 交叉编译 loong64 需要 `loongarch64-linux-gnu-gcc` 与含 GTK3/WebKitGTK 4.1 的 sysroot：
 

@@ -75,7 +75,7 @@ Profile 是组合根，名为 `mygo`（历史名字，保持不变以免丢失�
 
 ## 7. 打包、更新与测试
 
-安装器只含壳二进制、`@dsh-mygo/host` bundle 与图标；Node 与 DSH 闭包作为独立 runtime `.tgz` 分发，二者独立升级，按 `protocolVersion`、bundle 版本与兼容范围校验。细节见 [打包与更新](subsystem/packaging-updates.md) 与 [运行时管理](subsystem/runtime-manager.md)。
+安装器自带 runtime（Node + DSH + host bundle + manifest）与 pnpm，开箱即可启动；同一 runtime 也可作为独立 `.tgz` 分发，按 `protocolVersion`、host 版本与兼容范围校验。细节见 [打包与更新](subsystem/packaging-updates.md) 与 [运行时管理](subsystem/runtime-manager.md)。
 
 测试分四层：Go 单元（flag/目录、launch 解析、Host 监督、runtime store）；壳集成（`-runtime-dir` 启动：Host pid、surface、窗口、退出清理）；Host 集成（真实 `dsh --profile mygo`，需 `DSH_MYGO_DSH_DIR`）；发布阶段（安装包 smoke、签名校验）。见 [测试](subsystem/testing.md)。
 
@@ -88,5 +88,5 @@ Profile 是组合根，名为 `mygo`（历史名字，保持不变以免丢失�
 | 产品协议 | 无自定义协议 | 壳与 Host 之间只有进程边界和一个 URL；界面协议归 DSH web 应用 |
 | 传输 | 进程 spawn + 本地 HTTP | 壳拿 URL 直接交给 WebView2，不代理、不注入 |
 | 会话真相 | DSH session log | 模型可见 ⟺ 已记录；界面不造第二份真相 |
-| 打包 | 应用本体 + 独立 runtime 资产 | 应用可单独更新，DSH 可独立升级或复用已有安装 |
+| 打包 | 应用 + 随包 runtime + 可选独立 `.tgz` | 开箱可用；独立包留给要换 runtime 的人 |
 | 命名 | 产品名与 `mygo` profile、数据目录保留；安装标识 `com.acdcgge.dshmygo` | 名称是已有身份，改名会丢 profile 绑定；安装标识换成自有域名，避免与上游安装器共用卸载键 |

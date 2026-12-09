@@ -34,7 +34,7 @@ stdout 壳不消费。Host 日志必须走 stderr；stdout 出现日志视为 Ho
 
 | 失败 | 处理 |
 | --- | --- |
-| 找不到 Host 入口 | 启动失败，窗口显示原因（提示传 `-runtime-dir`） |
+| 找不到 Host 入口 | 启动失败，页面写明缺 runtime 与可用参数 |
 | 90 s 内没有 web surface | 窗口改为「Host 没有就绪」失败页 |
 | Host 中途退出 | 窗口改为「Host 已退出」失败页，不关窗 |
 | 子进程杀不掉 / Job 创建失败 | 记录 PID 提示手动结束 / 拒绝运行无 Job 的 Host |

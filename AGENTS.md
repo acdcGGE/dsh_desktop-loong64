@@ -2,7 +2,7 @@
 
 dsh-mygo 是 DeepSeek Harness 的桌面壳：Wails（WebView2）托管 Host 自己的 web 应用，Node Host 用 `dsh-base` + 自有 bundle。壳只负责 Host 生命周期与窗口。
 
-当前阶段：**唯一界面是 Host 的 web 应用；应用与 Node+DSH runtime 分开分发。** 首发 Windows x64，macOS 随后。进度、缺口与里程碑只在 [docs/roadmap.md](docs/roadmap.md)。
+当前阶段：**唯一界面是 Host 的 web 应用；安装包自带 Node+DSH runtime 与 pnpm，应用版本跟随 DSH 版本。** 首发 Windows x64，macOS 随后。进度、缺口与里程碑只在 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 文档路由
 
@@ -51,8 +51,8 @@ internal/startup/    flag 绑定与校验、Plan
 internal/version/    版本号
 internal/wailshell/  Wails 窗口与 Host 编排
 cmd/metrics/         指标工具
-scripts/             build-runtime、签名、smoke
-resources/           icon.png、host/（随应用分发的 bundle）
+scripts/             build-runtime、prepare-app-bundle、sync-identity、签名、smoke
+resources/           icon.png、host/（随应用分发的 bundle）、runtime/ 与 pnpm/（脚本装配，gitignore）
 docs/                架构、子系统、研究、路线图
 ```
 
@@ -74,7 +74,7 @@ go run . -dsh-dir <checkout> -dsh-home <临时目录>  # DSH source checkout
 go run . -host-command <cmd> -host-arg <arg> -dsh-home <临时目录>
 ```
 
-没有选中 runtime 且没传以上任一参数时，程序报 `no DSH runtime is selected` 退出，没有引导界面。
+打包后 store 无选择时直接用随包 runtime；`go run .`（没有 `resources/runtime`）在不传以下任一参数时报 `no DSH runtime is selected` 退出。
 
 ## 文档约定
 

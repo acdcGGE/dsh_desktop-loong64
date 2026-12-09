@@ -49,6 +49,18 @@
 - 教训：错误里的 sha 既不在本地也不在远端可达对象里，说明服务端对象库/位图与 refs 不一致，客户端无法修复。
 - 做法：确认是服务端问题后，推孤儿快照提交保证代码到位；完整历史需仓库 owner 重建仓库后再推。
 
+## L-040 应用版本是 DSH 版本的视图
+
+- 出现次数：1（12-09 把 `version` 改成等于 `dsh`）
+- 现象：app/host 版本与 DSH 版本各写一份，每次升级要手改 6 处，容易漏一处被启动校验拒绝。
+- 做法：`versions.json` 的 `version` 直接等于 `dsh`（含 `-rc.N`）；`node scripts/sync-identity.mjs` 同步其余副本，CI 用 `--check` 防止漂移。
+
+## L-041 发布前先查同名 Release 属于哪个平台
+
+- 出现次数：1（12-09 覆盖了 Linux 的 `v0.2.2-rc.5`）
+- 现象：发布脚本按「同名就替换资产」，把 Linux 的 loong64/deb 包和 SHA256SUMS 删掉了。
+- 做法：各平台用独立 tag（Windows `v<ver>-win64`）；发布前先 `GET releases/tags/<tag>` 看名称与资产，跨平台不复用 tag。
+
 ## L-039 换安装 identifier 会切断覆盖升级
 
 - 出现次数：1（12-09 `com.denislov.dshmygo` → `com.acdcgge.dshmygo`）

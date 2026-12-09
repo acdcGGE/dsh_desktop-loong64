@@ -23,7 +23,7 @@
 - 切换模型、推理强度、主题与语言：都在 web 界面的设置里。
 - 找回对话：会话列表；重开后恢复最近会话。
 - Host 异常：窗口显示错误页（带原因）；日志在状态目录的 `logs/shell.log`。
-- runtime 管理在窗口菜单「界面 → Runtime」：切换、安装 `.tgz`、从在线目录下载、删除、临时选目录；命令行仍可用 `-runtime-dir`（解压目录，仅本次会话）、`-runtime-home`（store 根）、`-dsh-dir`（DSH checkout）、`-dsh-home`（会话与 profile 根）。
+- 命令行仍可用 `-runtime-dir`（解压目录，仅本次会话）、`-runtime-home`（store 根）、`-dsh-dir`（DSH checkout）、`-dsh-home`（会话与 profile 根）。
 
 ## 数据、更新与卸载
 
