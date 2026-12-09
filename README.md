@@ -1,5 +1,9 @@
 # dsh_desktop-loong64
 
+main为electron框架做壳，wails-shell为wails框架。实测wails比electron轻很多
+
+-- 以下为main仓库的readme，wails另附专属readme
+
 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 桌面端适配到 **Linux / LoongArch64（loong64）** 的构建配方：可复现地打补丁、编译、打包成 `.deb` / `.pkg.tar.zst`。
 
 本仓库只含脚本、补丁和文档，不含上游源码（构建时拉取）与构建产物（走 Release）。脚本与文档采用 MIT，上游代码许可依上游。
