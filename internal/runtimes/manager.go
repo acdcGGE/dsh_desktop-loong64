@@ -250,7 +250,18 @@ func (m *Manager) Select(id string) error {
 		}
 		return fmt.Errorf("a direct runtime is already selected")
 	}
-	if m.legacy != nil && m.state.Selected == "" && m.legacy.ID == id {
+	if m.legacy != nil && m.legacy.ID == id {
+		// Choosing the runtime shipped with the app clears a stored pick so the
+		// bundle is used again; the selection itself is not persisted.
+		previous := m.state.Selected
+		if previous == "" {
+			return nil
+		}
+		m.state.Selected = ""
+		if err := m.saveLocked(); err != nil {
+			m.state.Selected = previous
+			return err
+		}
 		return nil
 	}
 	if _, ok := m.findLocked(id); !ok {

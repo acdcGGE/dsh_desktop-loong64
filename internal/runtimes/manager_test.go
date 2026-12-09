@@ -112,6 +112,16 @@ func TestBundledRuntimeDoesNotOverrideAStoredSelection(t *testing.T) {
 	if !ok || selected.ID != "dsh-installed" {
 		t.Fatalf("selected = %+v (%v), want the stored runtime", selected, ok)
 	}
+
+	// Picking the bundled runtime replaces the stored selection instead of
+	// failing with "not installed".
+	if err := manager.Select("legacy-bundled"); err != nil {
+		t.Fatal(err)
+	}
+	selected, ok = manager.Selected()
+	if !ok || selected.ID != "legacy-bundled" {
+		t.Fatalf("selected = %+v (%v), want the bundled runtime after selecting it", selected, ok)
+	}
 }
 
 func mustJSON(t *testing.T, value any) string {
