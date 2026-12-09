@@ -1,6 +1,6 @@
 # dsh_desktop-loong64
 
-main为electron框架做壳，wails-shell为wails框架。实测wails比electron轻很多，用原生渲染非web能更省，但是插件就不是很兼容了，插件需要web。
+“main”为electron框架做壳，“wails-shell”为wails框架。实测wails比electron轻很多，用原生渲染非web能更省，但是插件就不是很兼容了，插件需要web。
 
 -- 以下为main仓库的readme，wails另附专属readme
 
