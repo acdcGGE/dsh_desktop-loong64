@@ -22,7 +22,7 @@
 
 ## 3. 关键变更记录
 
-- **Linux 支持（2026-12-09）**：窗口走 Wails 的 GTK3 + WebKitGTK 4.1 后端（`-tags gtk3`），应用标识 `com.acdcgge.dshmygo`、Linux 窗口图标与「界面 → 退出」菜单；数据目录沿用 XDG（`~/.config/dsh-mygo`、`~/.cache/dsh-mygo`）。已交叉编译 loong64（`build/linux-loong64/dsh-mygo`，12 MB），qemu 下动态库全部可解析、`-h` 正常；未在 loong64 真机跑窗口。自包含 pacman 包（x86_64，209 MB）把 Node/DSH runtime 放在 `runtime/` 旁，store 无选择时自动使用；Host 子进程带 `Pdeathsig`，壳被信号杀死也不会留下 Node。
+- **Linux 支持（2026-12-09）**：窗口走 Wails 的 GTK3 + WebKitGTK 4.1 后端（`-tags gtk3`），应用标识 `com.acdcgge.dshmygo`、Linux 窗口图标与「界面 → 退出」菜单；数据目录沿用 XDG（`~/.config/dsh-mygo`、`~/.cache/dsh-mygo`）。已交叉编译 loong64（`build/linux-loong64/dsh-mygo`，12 MB），qemu 下动态库全部可解析、`-h` 正常；未在 loong64 真机跑窗口。自包含 pacman 包（x86_64）把 Node/DSH runtime 放在 `runtime/` 旁，store 无选择时自动使用；Host 子进程带 `Pdeathsig`，壳被信号杀死也不会留下 Node。窗口菜单「界面 → Runtime」可列出并切换 runtime，「选择 Runtime 目录…」支持临时目录。WebKit 从壳的 data: 加载页发起的导航会被当作跨站，SameSite=Strict 会话 cookie 不随 token 重定向发送，因此 surface 会二次导航完成鉴权。
 - **单一前端（2026-12-09）**：主程序 = `startup.Prepare` → `wailshell.Run`。启动序列：解析 launch → `EnsureWebBundle` → 写 web overlay（`--patch`）→ `host.Start` → 读到 surface 行 → `window.SetURL`；90 s 未就绪退出。结束：`shutdown` 后 10 s 内 `Stop`；Host 中途死亡立即关窗；Job Object 保证壳崩则 Host 一起结束。窗口默认 1280×820、最小 560×420、loading 页；菜单只有「界面 → 退出」；不向页面注入脚本。
 - **删除原生前端**：`internal/{view,app,channel,frontend,projection,protocol,interaction,attachment,preferences,i18n,ids,workspace,webpanel}`、`cmd/spike`、旧协议 fixtures 与 fake host；`resources/host` 里的 stdio 协议栈（channel/transport/server 及 12 个模块、10 个测试）与 `mygo-channel` 也一并删除。`-shell`/`-sdk-protocol`/`-session` 按名报错。
 - **体积**：22.3 MB → 16.4 MB（双壳）→ **12.3 MB**；安装器 7.75 MB → **4.2 MB**。

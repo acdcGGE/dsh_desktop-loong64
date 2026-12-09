@@ -567,6 +567,20 @@ func validateDirect(dir string) (Runtime, error) {
 	}, nil
 }
 
+// SetDirectDir adopts dir as the selected runtime for this run. The store is
+// not modified: a directory picked from the menu is a session choice, while
+// installed runtimes stay persisted in state.json.
+func (m *Manager) SetDirectDir(dir string) error {
+	runtime, err := validateDirect(dir)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.direct = &runtime
+	return nil
+}
+
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()

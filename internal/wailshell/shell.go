@@ -191,50 +191,21 @@ func Run(cfg Config) error {
 		cfg.Height = 820
 	}
 
-	launch, err := cfg.resolveLaunch()
+	// The web overlay is written once; every (re)start appends it to the
+	// private Host entry.
+	patchPath, err := host.WriteWebPanelPatch(cfg.PatchDir, true)
 	if err != nil {
-		return err
+		cfg.logf("wails shell: web overlay: %v", err)
 	}
+
+	launch, launchErr := cfg.resolveLaunch()
+
 	// WebView2 refuses a data directory that does not exist yet; on a first run
 	// the state root itself may be new. WebKitGTK manages its own data location,
 	// so the directory only exists on Windows.
 	if cfg.DataDir != "" && runtime.GOOS == "windows" {
 		if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 			return fmt.Errorf("wails shell: webview data directory: %w", err)
-		}
-	}
-	if path, err := host.WriteWebPanelPatch(cfg.PatchDir, true); err != nil {
-		cfg.logf("wails shell: web overlay: %v", err)
-	} else if path != "" && host.RunsPrivateHostEntry(launch.Args) {
-		launch.Args = append(append([]string{}, launch.Args...), "--patch", path)
-	}
-
-	urls := make(chan string, 1)
-	launch.OnStderr = func(line string) {
-		if surface, ok := host.WebPanelURL(line); ok {
-			cfg.logf("wails shell: web surface ready")
-			select {
-			case urls <- surface:
-			default:
-			}
-		}
-	}
-
-	supervisor, err := host.Start(context.Background(), launch)
-	if err != nil {
-		return fmt.Errorf("wails shell: start host: %w", err)
-	}
-	cfg.logf("wails shell: host started pid=%d", supervisor.PID())
-	stopped := false
-	stopHost := func() {
-		if stopped {
-			return
-		}
-		stopped = true
-		ctx, cancel := context.WithTimeout(context.Background(), cfg.StopTimeout)
-		defer cancel()
-		if err := supervisor.Stop(ctx); err != nil {
-			cfg.logf("wails shell: stop host: %v", err)
 		}
 	}
 
@@ -259,11 +230,11 @@ func Run(cfg Config) error {
 		once.Do(app.Quit)
 	}
 
+	runner := &hostRunner{cfg: &cfg, app: app, quit: quit, patchPath: patchPath}
+
 	// The web surface is an external page, so no script of ours runs inside it;
 	// the window menu carries what the shell itself offers.
-	menu := application.NewMenu()
-	ui := menu.AddSubmenu("界面")
-	ui.Add("退出").OnClick(func(*application.Context) { quit() })
+	menu := runner.menu()
 
 	title := cfg.Title
 	if title == "" {
@@ -280,31 +251,202 @@ func Run(cfg Config) error {
 		Windows:          application.WindowsWindow{Menu: menu},
 		Linux:            application.LinuxWindow{Menu: menu, Icon: cfg.Icon},
 	})
+	runner.window = window
+
+	// A missing runtime must not stop the window from opening: the menu is how
+	// the user picks one.
+	if launchErr != nil {
+		runner.showFailure("没有可用的 Runtime", launchErr.Error())
+	} else if err := runner.start(launch); err != nil {
+		runner.showFailure("无法启动 Host", err.Error())
+	}
+
+	runErr := app.Run()
+	runner.stop()
+	return runErr
+}
+
+// hostRunner owns the current Host process so the menu can switch runtimes
+// without closing the shell. Each start gets a generation; watchers from an
+// older Host are ignored instead of overwriting the new surface.
+type hostRunner struct {
+	cfg       *Config
+	app       *application.App
+	quit      func()
+	window    *application.WebviewWindow
+	patchPath string
+
+	mu      sync.Mutex
+	gen     int
+	current *host.Supervisor
+}
+
+func (r *hostRunner) showFailure(title, detail string) {
+	r.window.SetURL(failurePage(title, detail))
+}
+
+// navigate loads the authenticated surface. WebKit treats a navigation that
+// starts from the shell's opaque loading page as cross-site, so the
+// SameSite=Strict session cookie set by the token redirect is withheld and the
+// first load stops at the Host's 401 page. The view is at the Host's origin by
+// then, which makes a second navigation same-site and authenticates it.
+func (r *hostRunner) navigate(surface string, gen int) {
+	r.window.SetURL(surface)
+	time.AfterFunc(1800*time.Millisecond, func() {
+		if !r.live(gen) {
+			return
+		}
+		r.window.SetURL(surface)
+	})
+}
+
+func (r *hostRunner) start(launch host.Config) error {
+	if r.patchPath != "" && host.RunsPrivateHostEntry(launch.Args) {
+		launch.Args = append(append([]string{}, launch.Args...), "--patch", r.patchPath)
+	}
+
+	r.mu.Lock()
+	r.gen++
+	gen := r.gen
+	r.mu.Unlock()
+
+	urls := make(chan string, 1)
+	launch.OnStderr = func(line string) {
+		if surface, ok := host.WebPanelURL(line); ok {
+			r.cfg.logf("wails shell: web surface ready")
+			select {
+			case urls <- surface:
+			default:
+			}
+		}
+	}
+
+	supervisor, err := host.Start(context.Background(), launch)
+	if err != nil {
+		return fmt.Errorf("wails shell: start host: %w", err)
+	}
+	r.cfg.logf("wails shell: host started pid=%d", supervisor.PID())
+	r.mu.Lock()
+	r.current = supervisor
+	r.mu.Unlock()
+
 	go func() {
 		select {
 		case surface := <-urls:
-			if _, err := url.Parse(surface); err != nil {
-				cfg.logf("wails shell: bad surface url: %v", err)
-				window.SetURL(failurePage("无法打开 Host 界面", err.Error()))
+			if !r.live(gen) {
 				return
 			}
-			window.SetURL(surface)
-		case <-time.After(cfg.StartupTimeout):
-			cfg.logf("wails shell: host did not publish its web surface in %s", cfg.StartupTimeout)
-			window.SetURL(failurePage("Host 没有就绪",
-				"在 "+cfg.StartupTimeout.String()+" 内没有收到 web surface 地址。检查日志目录，确认运行时可用后重启。"))
+			if _, err := url.Parse(surface); err != nil {
+				r.cfg.logf("wails shell: bad surface url: %v", err)
+				r.window.SetURL(failurePage("无法打开 Host 界面", err.Error()))
+				return
+			}
+			r.navigate(surface, gen)
+		case <-time.After(r.cfg.StartupTimeout):
+			if !r.live(gen) {
+				return
+			}
+			r.cfg.logf("wails shell: host did not publish its web surface in %s", r.cfg.StartupTimeout)
+			r.window.SetURL(failurePage("Host 没有就绪",
+				"在 "+r.cfg.StartupTimeout.String()+" 内没有收到 web surface 地址。检查日志目录，确认运行时可用后重启。"))
 		}
 	}()
 	go func() {
-		// Keep the window: the reason stays readable, and the menu still quits.
+		// Keep the window: the reason stays readable, and the menu still works.
 		err := supervisor.WaitError()
-		cfg.logf("wails shell: host exited: %v", err)
-		window.SetURL(failurePage("Host 已退出", fmt.Sprint(err)))
+		if !r.live(gen) {
+			return
+		}
+		r.cfg.logf("wails shell: host exited: %v", err)
+		r.window.SetURL(failurePage("Host 已退出", fmt.Sprint(err)))
 	}()
+	return nil
+}
 
-	runErr := app.Run()
-	stopHost()
-	return runErr
+func (r *hostRunner) live(gen int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.gen == gen
+}
+
+func (r *hostRunner) stop() {
+	r.mu.Lock()
+	r.gen++
+	supervisor := r.current
+	r.current = nil
+	r.mu.Unlock()
+	if supervisor == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.StopTimeout)
+	defer cancel()
+	if err := supervisor.Stop(ctx); err != nil {
+		r.cfg.logf("wails shell: stop host: %v", err)
+	}
+}
+
+func (r *hostRunner) switchTo(change func() error) {
+	if err := change(); err != nil {
+		r.showFailure("无法切换 Runtime", err.Error())
+		return
+	}
+	r.window.SetURL(loadingPage())
+	r.stop()
+
+	launch, err := r.cfg.resolveLaunch()
+	if err != nil {
+		r.showFailure("没有可用的 Runtime", err.Error())
+		return
+	}
+	if err := r.start(launch); err != nil {
+		r.showFailure("无法启动 Host", err.Error())
+		return
+	}
+	r.window.SetMenu(r.menu())
+}
+
+func (r *hostRunner) menu() *application.Menu {
+	menu := application.NewMenu()
+	ui := menu.AddSubmenu("界面")
+	choice := ui.AddSubmenu("Runtime")
+	if r.cfg.Runtimes == nil {
+		choice.Add("由启动参数指定").SetEnabled(false)
+	} else {
+		selected, hasSelected, list := r.cfg.Runtimes.Snapshot()
+		if len(list) == 0 {
+			choice.Add("（没有可用的 Runtime）").SetEnabled(false)
+		}
+		for _, item := range list {
+			checked := hasSelected && item.ID == selected.ID
+			choice.AddRadio(runtimeLabel(item), checked).OnClick(func(*application.Context) {
+				r.switchTo(func() error { return r.cfg.Runtimes.Select(item.ID) })
+			})
+		}
+		choice.AddSeparator()
+		choice.Add("选择 Runtime 目录…").OnClick(func(*application.Context) {
+			dir, err := r.app.Dialog.OpenFile().
+				CanChooseFiles(false).
+				CanChooseDirectories(true).
+				PromptForSingleSelection()
+			if err != nil || dir == "" {
+				return
+			}
+			r.switchTo(func() error { return r.cfg.Runtimes.SetDirectDir(dir) })
+		})
+	}
+	ui.Add("退出").OnClick(func(*application.Context) { r.quit() })
+	return menu
+}
+
+func runtimeLabel(item runtimes.Runtime) string {
+	switch item.Kind {
+	case runtimes.KindDirect:
+		return "目录 " + item.Dir
+	case runtimes.KindLegacy:
+		return "随包 Runtime（Node " + item.Node + "）"
+	default:
+		return item.ID
+	}
 }
 
 // DataDirFor resolves the WebView2 data directory inside the app's state root.
