@@ -16,13 +16,14 @@ Windows x64 测试版通过 [GitHub Releases](https://github.com/acdcGGE/dsh_des
 
 | 参数 | 作用 |
 | --- | --- |
-| `-runtime-dir <目录>` | 直接用解压后的 runtime bundle |
+| `-runtime-dir <目录>` | 用解压后的 runtime bundle 作为本次 runtime（会话内选择，不写入 store） |
 | `-runtime-home <目录>` | 覆盖设备级 runtime store |
 | `-dsh-dir <目录>` | 用 DSH 源码 checkout（`node --import tsx apps/cli/src/bin.ts`） |
 | `-dsh-home <目录>` | 覆盖 `$DSH_HOME`（默认 `~/.dsh`） |
 | `-host-command <exe>` `-host-arg <arg>` | 直接指定 Host 命令（开发/smoke） |
 | `-cwd <目录>` | Host 与初始会话的工作目录 |
 | `-portable` | 数据与 runtime 全部放到 exe 旁 `data/` |
+| `-safe-mode` | 用 `<profile>-safe` 启动，不加载用户插件（插件冲突恢复） |
 | `-log-dir` `-ui-state-dir` | 覆盖日志与状态目录（测试） |
 
 `-shell`、`-sdk-protocol`、`-session` 已移除，会按名字报错。
@@ -50,6 +51,14 @@ node --test resources/host/tests/*.test.mjs
 ```
 
 真实 Host 集成测试需要 `DSH_MYGO_DSH_DIR` 指向 DSH checkout；未设置时自动 skip。`go tool mygo build` 在 `MYGO_GENERATE` 下运行前端生成步骤；本应用没有绑定，直接退出。
+
+### Windows
+
+Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/host/` 与 `resources/icon.png` 复制到 exe 旁。
+
+窗口菜单「界面 → Runtime」在 Windows 上同样可用：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；「安全模式」可切到 `<profile>-safe`，首次启动失败会弹窗询问。`-runtime-dir` 与 Linux 一致，只作本次会话的选择，不写入 store。
+
+Windows 包暂不携带 pnpm；若 exe 旁存在 `pnpm/bin/pnpm.cjs`（可由打包脚本补入），启动时会在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd` 并放到 Host PATH 最前，行为与 Linux 的 sh 版 shim 相同。
 
 ### Linux
 
