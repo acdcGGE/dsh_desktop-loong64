@@ -2,11 +2,11 @@
   "name": "dsh-mygo",
   "identifier": "com.acdcgge.dshmygo",
   "repository": "acdcGGE/dsh_desktop-loong64",
-  "version": "0.1.2",
+  "version": "0.2.2-rc.5",
   "protocolVersion": 1,
   "appCompatibility": {
-    "min": "0.1.1",
-    "maxExclusive": "0.2.0"
+    "min": "0.2.2-rc.5",
+    "maxExclusive": "0.2.3"
   },
   "dsh": "0.2.2-rc.5",
   "node": ">=24",

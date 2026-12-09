@@ -1,7 +1,7 @@
 {
   "name": "dsh-mygo",
   "identifier": "com.acdcgge.dshmygo",
-  "version": "0.1.2",
+  "version": "0.2.2-rc.5",
   "out": "build",
   "windows": {
     "signCommand": "node scripts/sign-windows.mjs %1"

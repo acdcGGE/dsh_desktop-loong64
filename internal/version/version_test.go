@@ -128,8 +128,16 @@ func TestCompareAppVersion(t *testing.T) {
 		{"0.1.0", "0.1.1", -1, true},
 		{"0.2.0", "0.1.99", 1, true},
 		{"1.0.0", "0.999.999", 1, true},
+		{"0.2.2-rc.5", "0.2.2", -1, true},
+		{"0.2.2", "0.2.2-rc.5", 1, true},
+		{"0.2.2-rc.5", "0.2.2-rc.5", 0, true},
+		{"0.2.2-rc.5", "0.2.2-rc.6", -1, true},
+		{"0.2.2-rc.10", "0.2.2-rc.9", 1, true},
+		{"0.2.2-rc.1.2", "0.2.2-rc.1", 1, true},
+		{"0.2.2-rc.beta", "0.2.2-rc.5", 1, true},
 		{"0.1", "0.1.0", 0, false},
-		{"0.1.1-rc.1", "0.1.1", 0, false},
+		{"0.2.2-", "0.2.2", 0, false},
+		{"0.2.2-rc..5", "0.2.2", 0, false},
 		{"v0.1.1", "0.1.1", 0, false},
 	} {
 		got, err := version.CompareAppVersion(test.left, test.right)
@@ -151,6 +159,9 @@ func TestAppVersionInRange(t *testing.T) {
 		{"0.1.99", "0.1.1", "0.2.0", true},
 		{"0.1.0", "0.1.1", "0.2.0", false},
 		{"0.2.0", "0.1.1", "0.2.0", false},
+		{"0.2.2-rc.5", "0.2.2-rc.5", "0.2.3", true},
+		{"0.2.2-rc.4", "0.2.2-rc.5", "0.2.3", false},
+		{"0.2.2", "0.2.2-rc.5", "0.2.3", true},
 	} {
 		got, err := version.AppVersionInRange(test.value, test.min, test.max)
 		if err != nil || got != test.want {

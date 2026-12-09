@@ -24,8 +24,11 @@ export async function buildRuntimeBundle({ runtimeDir, resourcesDir, outDir, ver
   const hostVersion = versions.version
   const appMin = versions.appCompatibility?.min
   const appMaxExclusive = versions.appCompatibility?.maxExclusive
-  if (!/^\d+\.\d+\.\d+$/.test(appMin ?? '') || !/^\d+\.\d+\.\d+$/.test(appMaxExclusive ?? '')) {
-    throw new Error('versions.json must declare numeric appCompatibility.min/maxExclusive')
+  // App versions follow the DSH release name, which may carry a pre-release
+  // suffix, as 0.2.2-rc.5.
+  const releaseVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  if (!releaseVersion.test(appMin ?? '') || !releaseVersion.test(appMaxExclusive ?? '')) {
+    throw new Error('versions.json must declare release version bounds in appCompatibility.min/maxExclusive')
   }
 
   await validateNode(runtimeDir)

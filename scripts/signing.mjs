@@ -20,7 +20,7 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export function windowsReleaseFiles(base = root) {
   const { version } = JSON.parse(readFileSync(join(base, 'versions.json'), 'utf8'))
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version')
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version)) throw new Error('Invalid release version')
   const app = join(base, 'build/windows-amd64')
   return [join(app, 'dsh-mygo.exe'), join(app, `dsh-mygo Setup ${version} amd64.exe`)]
 }

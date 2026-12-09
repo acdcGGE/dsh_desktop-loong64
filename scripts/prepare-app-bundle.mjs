@@ -24,10 +24,18 @@ const fail = message => {
   process.exit(1)
 }
 
-async function stageRuntime(source, target) {
+async function stageRuntime(source, target, versions) {
   const manifest = join(source, 'manifest.json')
   if (!existsSync(manifest)) fail(`runtime source is missing manifest.json: ${source}`)
   if (!existsSync(join(source, 'node', 'node.exe'))) fail(`runtime source is missing node/node.exe: ${source}`)
+  // The runtime carries its own host bundle and manifest versions; a stale pair
+  // would be rejected by the app at launch, so refuse to stage one.
+  const built = JSON.parse(await readFile(manifest, 'utf8'))
+  const hostPath = join(source, 'host', 'package.json')
+  const host = existsSync(hostPath) ? JSON.parse(await readFile(hostPath, 'utf8')) : {}
+  if (built.dsh !== versions.dsh || built.node !== versions.nodeRuntime || built.hostVersion !== versions.version || host.version !== versions.version) {
+    fail(`runtime source is host ${built.hostVersion} / DSH ${built.dsh}, but versions.json declares host ${versions.version} / DSH ${versions.dsh}; run node scripts/sync-identity.mjs, or rebuild with node scripts/build-runtime.mjs`)
+  }
   await rm(target, { recursive: true, force: true })
   await mkdir(target, { recursive: true })
   await cp(source, target, {
@@ -65,8 +73,9 @@ const target = {
 }
 const force = process.argv.includes('--force')
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const versions = JSON.parse(await readFile(join(root, 'versions.json'), 'utf8'))
   if (force || !existsSync(join(target.runtime, 'manifest.json'))) {
-    await stageRuntime(join(root, 'runtime'), target.runtime)
+    await stageRuntime(join(root, 'runtime'), target.runtime, versions)
   } else {
     console.log(`runtime already staged: ${target.runtime} (use --force to rebuild)`)
   }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, wails-shell]
   pull_request:
 
 permissions:
@@ -41,6 +41,8 @@ jobs:
         run: go run ./cmd/metrics -top 10
       - name: Repository artifact check
         run: node scripts/check-repository.mjs
+      - name: Release identity follows DSH
+        run: node scripts/sync-identity.mjs --check
       - name: Node host tests
         run: node --test "resources/host/tests/*.test.mjs"
       - name: Signing script tests

@@ -65,6 +65,27 @@ test('release preparation requires the bundled runtime and pnpm', async t => {
   await assert.rejects(prepareRelease(root), /bundled pnpm/)
 })
 
+test('release preparation accepts the app version following the DSH pre-release', async t => {
+  const root = await fixture(t)
+  const version = '0.2.2-rc.5'
+  const identity = {
+    version, protocolVersion: 1, dsh: version, nodeRuntime: '24.21.0',
+    repository: 'acdcGGE/dsh_desktop-loong64',
+    appCompatibility: { min: version, maxExclusive: '0.2.3' },
+  }
+  await writeFile(join(root, 'versions.json'), JSON.stringify(identity))
+  await writeFile(join(root, 'build/windows-amd64/host/package.json'), JSON.stringify({
+    version, engines: { node: '>=24', dsh: version },
+    dshMygo: { protocolVersion: 1, appCompatibility: identity.appCompatibility },
+  }))
+  await writeFile(join(root, 'build/windows-amd64/runtime/manifest.json'), JSON.stringify({
+    dsh: version, node: '24.21.0', hostVersion: version, platform: 'win32', arch: 'x64', protocolVersion: 1,
+  }))
+  await writeFile(join(root, `build/windows-amd64/dsh-mygo Setup ${version} amd64.exe`), 'installer-test-bytes')
+  const output = await prepareRelease(root)
+  assert.ok((await readdir(output)).includes(`dsh-mygo-${version}-windows-x64-setup.exe`))
+})
+
 test('release preparation refuses mismatched Host identity and unexpected assets', async t => {
   const root = await fixture(t)
   await writeFile(join(root, 'build/windows-amd64/host/package.json'), '{"version":"other"}')

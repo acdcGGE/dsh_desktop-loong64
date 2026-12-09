@@ -1,6 +1,6 @@
 {
   "name": "@dsh-mygo/host",
-  "version": "0.1.2",
+  "version": "0.2.2-rc.5",
   "private": true,
   "type": "module",
   "main": "index.mjs",
@@ -12,7 +12,7 @@
   "engines": { "node": ">=24", "dsh": "0.2.2-rc.5" },
   "dshMygo": {
     "protocolVersion": 1,
-    "appCompatibility": { "min": "0.1.1", "maxExclusive": "0.2.0" }
+    "appCompatibility": { "min": "0.2.2-rc.5", "maxExclusive": "0.2.3" }
   },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "peerDependencies": {

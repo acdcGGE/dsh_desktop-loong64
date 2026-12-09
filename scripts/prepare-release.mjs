@@ -11,7 +11,8 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 // or development environment wholesale into a distributable folder.
 export async function prepareRelease(root) {
   const identity = JSON.parse(await readFile(join(root, 'versions.json'), 'utf8'))
-  if (!/^\d+\.\d+\.\d+$/.test(identity.version)) throw new Error('Invalid release version')
+  // The app version follows the DSH version, pre-release suffix included.
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(identity.version)) throw new Error('Invalid release version')
   const app = join(root, 'build/windows-amd64')
   // The installer ships the runtime and pnpm beside the executable: a clean
   // machine has no store entry, and without these the shell would exit with
@@ -60,6 +61,8 @@ export async function prepareRelease(root) {
   await writeFile(join(output, 'RELEASE_NOTES.md'), `# dsh-mygo v${identity.version} · Windows 公开测试版
 
 Windows x64 桌面壳：窗口是 Host 自己的 web 应用。安装包自带 Node ${identity.nodeRuntime}、DSH ${identity.dsh} 与 pnpm，装完直接可用；已装过其他运行时的用户可在「界面 → Runtime」里切换。
+
+应用版本跟随 DSH 版本发布：本版 \`${identity.version}\` 对应 DSH \`${identity.dsh}\`，两者始终一致。
 
 ${patchNotes}
 ## 开始使用
