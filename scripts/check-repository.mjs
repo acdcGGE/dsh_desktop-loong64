@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const generatedPrefixes = ['build/', '.signing/', 'node_modules/', 'runtime/node/', 'runtime/node_modules/', 'runtime/host/']
+const generatedPrefixes = ['build/', '.signing/', 'node_modules/', 'runtime/node/', 'runtime/node_modules/', 'runtime/host/', 'resources/runtime/', 'resources/pnpm/']
 const generatedFiles = new Set(['runtime/manifest.json'])
 const secretPattern = /\.(pfx|p12|pem|key)$/i
 const archivePattern = /\.tgz$/i

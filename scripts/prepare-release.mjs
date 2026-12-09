@@ -13,7 +13,17 @@ export async function prepareRelease(root) {
   const identity = JSON.parse(await readFile(join(root, 'versions.json'), 'utf8'))
   if (!/^\d+\.\d+\.\d+$/.test(identity.version)) throw new Error('Invalid release version')
   const app = join(root, 'build/windows-amd64')
-  if (existsSync(join(app, 'runtime'))) throw new Error('The app installer must not contain the separate DSH runtime')
+  // The installer ships the runtime and pnpm beside the executable: a clean
+  // machine has no store entry, and without these the shell would exit with
+  // "no DSH runtime is selected" on first start.
+  const runtimeManifestPath = join(app, 'runtime/manifest.json')
+  if (!existsSync(runtimeManifestPath)) throw new Error('The app installer must ship the DSH runtime beside the executable')
+  const bundled = JSON.parse(await readFile(runtimeManifestPath, 'utf8'))
+  if (bundled.dsh !== identity.dsh || bundled.node !== identity.nodeRuntime || bundled.hostVersion !== identity.version ||
+      bundled.platform !== 'win32' || bundled.arch !== 'x64' || bundled.protocolVersion !== identity.protocolVersion) {
+    throw new Error('Bundled runtime does not match the release identity')
+  }
+  if (!existsSync(join(app, 'pnpm/bin/pnpm.cjs'))) throw new Error('The app installer must ship the bundled pnpm')
   const host = JSON.parse(await readFile(join(app, 'host/package.json'), 'utf8'))
   const compatibility = identity.appCompatibility
   if (host.version !== identity.version || host.engines?.dsh !== identity.dsh || host.dshMygo?.protocolVersion !== identity.protocolVersion ||
@@ -36,6 +46,8 @@ export async function prepareRelease(root) {
 - \`resources/host\` 删除原生客户端的 stdio 协议栈（channel/transport/server 及挂载模块与测试）。
 - 安装标识改为 \`com.acdcgge.dshmygo\`，发布仓库指向 \`acdcGGE/dsh_desktop-loong64\`；**旧版需先卸载再安装**。
 - 窗口与任务栏图标改为显式传入的高清头像，不再显示通用空白图标。
+- 安装包自带 runtime（Node ${identity.nodeRuntime} + DSH ${identity.dsh}）与 pnpm，装完即可用，不再需要单独下载运行时。
+- 窗口菜单加入 Runtime 切换/安装/下载/删除、安全模式，以及首次启动失败时的恢复提示。
 - 文档按当前形态重写，路线图、文件结构与过时协议描述不再重复。
 
 ` : identity.version === '0.1.1' ? `## 0.1.1 修复
@@ -47,27 +59,28 @@ export async function prepareRelease(root) {
 ` : ''
   await writeFile(join(output, 'RELEASE_NOTES.md'), `# dsh-mygo v${identity.version} · Windows 公开测试版
 
-Windows x64 桌面壳：窗口是 Host 自己的 web 应用。应用安装器只包含本体；Node ${identity.nodeRuntime} 与 DSH ${identity.dsh} 作为独立的运行时 bundle 分发，当前版本需要用参数指定 runtime。
+Windows x64 桌面壳：窗口是 Host 自己的 web 应用。安装包自带 Node ${identity.nodeRuntime}、DSH ${identity.dsh} 与 pnpm，装完直接可用；已装过其他运行时的用户可在「界面 → Runtime」里切换。
 
 ${patchNotes}
 ## 开始使用
 
 1. 下载并运行 \`${installer}\`，安装后从开始菜单打开 dsh-mygo。
-2. 用 \`-runtime-dir <解压目录>\` 启动，或使用便携包；没有 runtime 时应用会报错退出。
+2. 首次启动使用安装包自带的 runtime（\`<安装目录>\\runtime\`）；想换版本可在「界面 → Runtime」安装 \`.tgz\` 或从在线目录下载。
 3. 在界面里选择项目文件夹、保存自己的 API key，再发送第一条消息。
 4. 完整说明见附件 \`START_HERE.zh-CN.md\`；文件 SHA256 见 \`SHA256SUMS.txt\`。
 
 ## 本版包含
 
-- 应用与 DSH 运行时分离；壳只负责 Host 进程与窗口。
+- 应用与 DSH 运行时同包安装；运行时仍按独立 bundle 维护，可在菜单里替换或删除。
 - 窗口托管 Host 的 web 应用：会话、模型、插件、审批、设置都在界面里。
-- 启动失败、超时与 Host 退出显示错误页；日志写入 \`logs/shell.log\`。
+- 启动失败、超时与 Host 退出显示错误页；首次启动失败会提示以安全模式重启。
+- 日志写入 \`logs/shell.log\`。
 - Host 侧能力随 DSH 版本提供（历史、模型、审批、子代理等），不在本壳内单独实现。
 
 ## 测试版范围
 
 - 通过公开 GitHub Releases 分发，Windows x64；macOS、自动更新及后台跨会话交互留待后续版本。
-- 运行时 bundle 需要单独下载或导入；离线环境可使用本地 \`.tgz\`。
+- 运行时随安装包内置；离线环境也可用本地 \`.tgz\` 导入其他版本。
 - 模型对话需要网络和有效 API key，费用由自己的 DeepSeek 账户承担。「已配置」不代表认证已验证。
 - 凭据由 DSH 保存在本机，使用加密系统密钥库属于后续工作。
 - 安装包使用自签名证书，Windows 可能显示 Unknown publisher/SmartScreen 提示。附件证书仅含公钥，无需为测试而导入系统信任。

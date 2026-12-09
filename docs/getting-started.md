@@ -1,15 +1,12 @@
 # dsh-mygo 测试版：开始使用
 
-此测试版面向 Windows x64，通过 GitHub Releases 分发。安装器只含壳（约 12 MB）；Node 与 DeepSeek Harness 作为独立 runtime bundle 分发（约 212 MB），也可在已装 Node 24+ 与精确版本 DSH 的机器上复用。无需 Go、Git 或命令行工具。
+此测试版面向 Windows x64，通过 GitHub Releases 分发。安装包自带壳、Node、DeepSeek Harness runtime 与 pnpm（setup 约 169 MB），装完即可用，无需再单独下载运行时，也不需要 Go、Git 或命令行工具。
 
 ## 安装与启动
 
-1. 从 Release Assets 下载 `dsh-mygo-<版本>-windows-x64-setup.exe`，同时下载对应的 `dsh-mygo-runtime-*.tgz`。
+1. 从 Release Assets 下载 `dsh-mygo-<版本>-windows-x64-setup.exe` 即可，不需要另下 runtime。
 2. 运行安装器，从开始菜单打开 **dsh-mygo**。安装面向当前 Windows 用户。
-3. **当前没有首启引导**：窗口显示「正在启动 DeepSeek Harness…」，随后连到 Host 的 web 应用；没有可用 runtime 时日志报 `no DSH runtime is selected` 并退出。提供 runtime 的方式：
-   - `dsh-mygo.exe -runtime-dir <解压后的 runtime 目录>`；
-   - 复制一份已安装的 DSH 并配 `-dsh-dir <目录>`；
-   - 便携包（exe 旁有 `portable` 标记）把数据与 runtime 放在 exe 旁 `data/`。
+3. 首次启动直接用安装目录里的 `runtime\`（Node + DSH + host bundle）与 `pnpm\`；想换版本就用窗口菜单「界面 → Runtime」安装 `.tgz`、从在线目录下载或临时选目录。
 4. 启动成功后，窗口就是 Host 的 web 应用，会话、模型、插件、审批、设置都在里面。
 
 测试包用自签名证书，Windows 可能提示 Unknown publisher 或 SmartScreen。确认安装包来自维护者的 Release，用 `Get-FileHash <安装包路径> -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。随包的 `dsh-mygo-signing.cer` 只含公开证书，不需要导入系统信任。
@@ -26,7 +23,7 @@
 - 切换模型、推理强度、主题与语言：都在 web 界面的设置里。
 - 找回对话：会话列表；重开后恢复最近会话。
 - Host 异常：窗口显示错误页（带原因）；日志在状态目录的 `logs/shell.log`。
-- runtime 切换/新增目前只有命令行：`-runtime-dir`（解压目录）、`-runtime-home`（store 根）、`-dsh-dir`（DSH checkout）、`-dsh-home`（会话与 profile 根）。图形化管理是主要缺口，见 [路线图](roadmap.md)。
+- runtime 管理在窗口菜单「界面 → Runtime」：切换、安装 `.tgz`、从在线目录下载、删除、临时选目录；命令行仍可用 `-runtime-dir`（解压目录，仅本次会话）、`-runtime-home`（store 根）、`-dsh-dir`（DSH checkout）、`-dsh-home`（会话与 profile 根）。
 
 ## 数据、更新与卸载
 

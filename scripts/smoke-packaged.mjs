@@ -22,17 +22,13 @@ if (!existsSync(installerPath)) {
   console.error('Run: go tool mygo build')
   process.exit(2)
 }
-const required = [exe, installerPath, join(appDir, 'host', 'package.json')]
+const required = [exe, installerPath, join(appDir, 'host', 'package.json'), join(appDir, 'runtime', 'manifest.json'), join(appDir, 'pnpm', 'bin', 'pnpm.cjs')]
 for (const path of required) {
   if (!existsSync(path)) {
     console.error(`Packaged app is incomplete: missing ${path}`)
     console.error('Run: go tool mygo build')
     process.exit(2)
   }
-}
-if (existsSync(join(appDir, 'runtime'))) {
-  console.error('Packaged app must not contain the separate DSH runtime')
-  process.exit(2)
 }
 
 const host = JSON.parse(await readFile(join(appDir, 'host', 'package.json'), 'utf8'))

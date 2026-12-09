@@ -20,6 +20,10 @@ async function fixture(t) {
       engines: { node: '>=24', dsh: 'test' },
       dshMygo: { protocolVersion: 1, appCompatibility: { min: '0.1.0', maxExclusive: '0.2.0' } },
     }),
+    'build/windows-amd64/runtime/manifest.json': JSON.stringify({
+      dsh: 'test', node: '24.14.0', hostVersion: '0.1.0', platform: 'win32', arch: 'x64', protocolVersion: 1,
+    }),
+    'build/windows-amd64/pnpm/bin/pnpm.cjs': '#!/usr/bin/env node\n',
     'build/windows-amd64/dsh-mygo Setup 0.1.0 amd64.exe': 'installer-test-bytes',
     '.signing/dsh-mygo.cer': 'public-certificate-test-bytes',
     '.signing/dsh-mygo.pfx': 'private-marker',
@@ -47,11 +51,18 @@ test('release assets use an exact allowlist and checksums match all attachments'
   }
 })
 
-test('release preparation rejects an installer that embeds a runtime', async t => {
+test('release preparation requires the bundled runtime and pnpm', async t => {
   const root = await fixture(t)
+  await rm(join(root, 'build/windows-amd64/runtime'), { recursive: true, force: true })
+  await assert.rejects(prepareRelease(root), /must ship the DSH runtime/)
   await mkdir(join(root, 'build/windows-amd64/runtime'), { recursive: true })
-  await writeFile(join(root, 'build/windows-amd64/runtime/manifest.json'), '{}')
-  await assert.rejects(prepareRelease(root), /must not contain/)
+  await writeFile(join(root, 'build/windows-amd64/runtime/manifest.json'), '{"dsh":"other"}')
+  await assert.rejects(prepareRelease(root), /does not match/)
+  await writeFile(join(root, 'build/windows-amd64/runtime/manifest.json'), JSON.stringify({
+    dsh: 'test', node: '24.14.0', hostVersion: '0.1.0', platform: 'win32', arch: 'x64', protocolVersion: 1,
+  }))
+  await rm(join(root, 'build/windows-amd64/pnpm'), { recursive: true, force: true })
+  await assert.rejects(prepareRelease(root), /bundled pnpm/)
 })
 
 test('release preparation refuses mismatched Host identity and unexpected assets', async t => {

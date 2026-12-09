@@ -95,8 +95,10 @@ try {
     if (existsSync(join(installDir, relative))) pass(`installed ${relative}`)
     else fail(`missing ${relative}`)
   }
-  if (existsSync(join(installDir, 'runtime'))) fail('installed app must not contain the separate DSH runtime')
-  else pass('runtime is not bundled in the app installer')
+  if (existsSync(join(installDir, 'runtime', 'manifest.json'))) pass('installed the bundled DSH runtime')
+  else fail('missing the bundled runtime')
+  if (existsSync(join(installDir, 'pnpm', 'bin', 'pnpm.cjs'))) pass('installed the bundled pnpm')
+  else fail('missing the bundled pnpm')
   if (createdShortcut) pass('created the Start Menu shortcut')
   else fail('missing Start Menu shortcut')
   if (createdRegistry) pass('created the HKCU uninstall key')
@@ -137,15 +139,19 @@ try {
     await delay(1000)
   }
 
-  start(['-runtime-home', setupRuntimeHome, '-dsh-home', dshHome, '-log-dir', setupLogs, '-ui-state-dir', join(work, 'ui-state-setup')])
+  // No runtime flags: the freshly installed app has to boot on the bundled
+  // runtime, which is the point of shipping it in the installer.
+  start(['-runtime-home', join(work, 'empty-runtime-home'), '-dsh-home', dshHome, '-log-dir', setupLogs, '-ui-state-dir', join(work, 'ui-state-setup')])
   const setupLogPath = join(setupLogs, 'shell.log')
   await waitFor(() => existsSync(setupLogPath), 30000, 'shell log')
-  await waitFor(() => exited === true || child.exitCode !== null, 30000, 'exit without a runtime')
-  const setupLog = readFileSync(setupLogPath, 'utf8')
-  if (setupLog.includes('no DSH runtime is selected')) pass('installed app exits with a reason when no runtime is selected')
-  else fail('installed app did not report the missing runtime')
-  if (!existsSync(join(dshHome, 'profiles', 'mygo', 'package.json'))) pass('failed launch did not seed a profile')
-  else fail('failed launch seeded a profile')
+  await waitFor(() => existsSync(join(dshHome, 'profiles', 'mygo', 'package.json')), 60000, 'profile seed from the bundled runtime')
+  pass('installed app uses the bundled runtime without any flag')
+  await waitFor(
+    () => readFileSync(setupLogPath, 'utf8').includes('web surface ready'),
+    120000,
+    'web surface from the bundled runtime',
+  )
+  pass('installed app reached the web surface on the bundled runtime')
   await stop()
 
   start(['-runtime-dir', runtimeDir, '-dsh-home', dshHome, '-log-dir', logs, '-ui-state-dir', join(work, 'ui-state')])

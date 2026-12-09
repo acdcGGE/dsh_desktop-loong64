@@ -22,6 +22,7 @@
 
 ## 3. 关键变更记录
 
+- **Windows 安装包自带 runtime 与 pnpm（2026-12-09）**：`scripts/prepare-app-bundle.mjs` 把 `runtime/`（Node 24.21.0 + DSH 0.2.2-rc.5 + host bundle + `manifest.json`）与 npm 上的 pnpm 10.15.0 装配进 `resources/runtime`、`resources/pnpm`（均 gitignore），`go tool mygo build` 随之打进安装器：setup 从 5.9 MB 变成 **168.9 MB**，装完 `<install>\runtime` 与 `<install>\pnpm` 就位，store 无选择时直接用它，开箱即可启动。`prepare-release.mjs` 改为强制校验随包 runtime 的 dsh/node/hostVersion/platform 与 `versions.json` 一致，并要求 `pnpm/bin/pnpm.cjs` 存在；`smoke-packaged`、`smoke-installer` 与 `release.test` 同步改为断言"必须带、且能用"。pnpm 走 Windows 版 `pnpm.cmd` shim（见上一条），插件市场不再依赖系统 pnpm。
 - **Windows 合并 Linux 分支改造（2026-12-09）**：Linux 那批提交（runtime 选择/安装/下载/删除、安全模式与首启失败弹窗、先等 surface 再建窗直接打开鉴权 URL、退出等待缩到 2 s、随包 runtime 作为默认、`-runtime-dir` 降级为会话内选择）本身是跨平台实现，Windows 端同步后 `go build ./...`、`go vet ./...`、`go test ./...` 与 Node 脚本测试（11 项）全部通过。Windows 侧补齐的差异：`pnpm` shim 在 Windows 写成 `pnpm.cmd`（CRLF + `%*`，路径不转义），PATH 前缀在 Windows 下大小写不敏感（环境里常写作 `Path`）；`shell_test` 与 `pnpm_test` 去掉 Unix 假设（可执行位只在 Unix 断言）。Windows 安装包仍不带 pnpm 与 runtime，`<exe>/pnpm/bin/pnpm.cjs` 存在时 shim 即生效。
 - **Linux 支持（2026-12-09）**：窗口走 Wails 的 GTK3 + WebKitGTK 4.1 后端（`-tags gtk3`），应用标识 `com.acdcgge.dshmygo`、Linux 窗口图标与「界面 → 退出」菜单；数据目录沿用 XDG（`~/.config/dsh-mygo`、`~/.cache/dsh-mygo`）。已交叉编译 loong64（`build/linux-loong64/dsh-mygo`，12 MB），qemu 下动态库全部可解析、`-h` 正常；未在 loong64 真机跑窗口。插件冲突时，「界面 → 安全模式」或 `-safe-mode` 会切到 `<profile>-safe`（仅 base/host/web bundle），Host 在同一 `DSH_HOME` 上重启，插件不再加载；取消勾选切回原 profile。首次启动失败（Host 未发布 web surface）会自动弹窗提供「以安全模式重启」，避免窗口只停在失败页。
 

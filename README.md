@@ -6,9 +6,9 @@ DeepSeek Harness 的桌面壳。窗口是 Wails（Windows 上为 WebView2）托�
 
 Windows x64 测试版通过 [GitHub Releases](https://github.com/acdcGGE/dsh_desktop-loong64/releases) 分发。
 
-1. 下载 `dsh-mygo-<版本>-windows-x64-setup.exe` 与对应的 `dsh-mygo-runtime-*.tgz`。
-2. 安装后从开始菜单打开 **dsh-mygo**。当前版本**没有首启引导**：没有可用 runtime 时会报 `no DSH runtime is selected` 并退出，需用下面的参数提供 runtime。
-3. 窗口加载成功后，会话、模型、插件、审批与设置都在 web 应用里。
+1. 下载 `dsh-mygo-<版本>-windows-x64-setup.exe`，装完直接打开即可。
+2. 安装包自带 Node、DSH runtime 与 pnpm（`<安装目录>\runtime`、`<安装目录>\pnpm`），首次启动不需要任何参数。
+3. 窗口加载成功后，会话、模型、插件、审批与设置都在 web 应用里；想换 runtime 用「界面 → Runtime」。
 
 使用自签名证书，Windows 可能提示 Unknown publisher 或 SmartScreen；用 `Get-FileHash <路径> -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。
 
@@ -54,11 +54,13 @@ node --test resources/host/tests/*.test.mjs
 
 ### Windows
 
-Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/host/` 与 `resources/icon.png` 复制到 exe 旁。
+Windows 用 WebView2 后端，无需构建标签；`go tool mygo build` 直接产出 `build/windows-amd64/dsh-mygo.exe` 与安装器，并把 `resources/{host,icon.png,runtime,pnpm}` 复制到 exe 旁。
+
+安装包自带 runtime 与 pnpm，装完即可启动：`<安装目录>\runtime` 是 Node + DSH + `host/` + `manifest.json` 组成的完整 bundle，store 里没有已保存选择时壳直接用它；用户显式选过其他 runtime 后以 store 为准。`<安装目录>\pnpm` 是完整的 pnpm 包，启动时在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd` 并放到 Host PATH 最前，插件市场不再依赖系统里的 pnpm。
+
+这两个目录由 `scripts/prepare-app-bundle.mjs` 从 `runtime/` 与 npm 上的 pnpm 装配进 `resources/`（已 gitignore），`go tool mygo build` 会把它们打进安装器；`scripts/prepare-release.mjs` 会校验随包 runtime 的 dsh/node/host 版本与 `versions.json` 一致。
 
 窗口菜单「界面 → Runtime」在 Windows 上同样可用：切换、安装 `.tgz`、从 Releases 下载（按 `win32/x64` 过滤）、删除、临时选目录；「安全模式」可切到 `<profile>-safe`，首次启动失败会弹窗询问。`-runtime-dir` 与 Linux 一致，只作本次会话的选择，不写入 store。
-
-Windows 包暂不携带 pnpm；若 exe 旁存在 `pnpm/bin/pnpm.cjs`（可由打包脚本补入），启动时会在 `%LOCALAPPDATA%\dsh-mygo\pnpm-bin` 生成指向当前 runtime Node 的 `pnpm.cmd` 并放到 Host PATH 最前，行为与 Linux 的 sh 版 shim 相同。
 
 ### Linux
 
