@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"dsh-mygo/internal/host"
 	"dsh-mygo/internal/runtimes"
@@ -273,10 +274,13 @@ func Run(cfg Config) error {
 	initialURL := loadingPage()
 	var initialGen int
 	var initialExit <-chan error
+	var startupErr string
 	if launchErr != nil {
-		initialURL = failurePage("没有可用的 Runtime", launchErr.Error())
+		startupErr = launchErr.Error()
+		initialURL = failurePage("没有可用的 Runtime", startupErr)
 	} else if surface, gen, exited, err := runner.boot(launch); err != nil {
-		initialURL = failurePage("无法启动 Host", err.Error())
+		startupErr = err.Error()
+		initialURL = failurePage("无法启动 Host", startupErr)
 	} else {
 		initialURL, initialGen, initialExit = surface, gen, exited
 	}
@@ -295,6 +299,16 @@ func Run(cfg Config) error {
 	runner.window = window
 	if initialExit != nil {
 		runner.watchExit(initialGen, initialExit)
+	}
+	// A first start that never reaches the web surface is usually a plugin
+	// crash. Offer the plugin-free profile once the application is running:
+	// a dialog raised before Run owns the platform app is dropped. The window
+	// show event is not emitted by the GTK back end, so application startup is
+	// the cross-platform trigger.
+	if startupErr != "" && !cfg.SafeMode && cfg.Runtimes != nil {
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			go runner.offerSafeMode(startupErr)
+		})
 	}
 
 	runErr := app.Run()
@@ -321,6 +335,9 @@ type hostRunner struct {
 
 	baseProfile string
 	safeMode    bool
+	// safeAsk makes the first-start recovery prompt fire once, whatever the
+	// window manager does with repeated show events.
+	safeAsk sync.Once
 }
 
 // profile is the DSH profile the next Host start uses.
@@ -345,6 +362,29 @@ func (r *hostRunner) safeEnabled() bool {
 func (r *hostRunner) toggleSafeMode() {
 	r.mu.Lock()
 	r.safeMode = !r.safeMode
+	r.mu.Unlock()
+	go r.switchTo(func() error { return nil })
+}
+
+// offerSafeMode asks, once, whether to restart on the plugin-free profile after
+// the first Host start failed. Declining leaves the failure page in place, so
+// the menu still offers the same switch by hand.
+func (r *hostRunner) offerSafeMode(detail string) {
+	r.safeAsk.Do(func() {
+		dialog := r.app.Dialog.Question().
+			SetTitle("启动失败").
+			SetMessage("DeepSeek Harness 没能启动，可能是插件冲突。\n是否以安全模式（不加载插件）重启？\n\n" + detail)
+		dialog.AddButton("以安全模式重启").SetAsDefault().OnClick(r.restartInSafeMode)
+		dialog.AddButton("取消").SetAsCancel()
+		dialog.Show()
+	})
+}
+
+// restartInSafeMode switches to the plugin-free profile and boots the Host
+// again on it.
+func (r *hostRunner) restartInSafeMode() {
+	r.mu.Lock()
+	r.safeMode = true
 	r.mu.Unlock()
 	go r.switchTo(func() error { return nil })
 }
