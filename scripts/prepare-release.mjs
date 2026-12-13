@@ -32,11 +32,34 @@ export async function prepareRelease(root) {
     throw new Error('Release identity does not match the packaged Host bundle')
   }
   const installer = `dsh-mygo-${identity.version}-windows-x64-setup.exe`
-  const allowed = [installer, 'dsh-mygo-signing.cer', 'START_HERE.zh-CN.md', 'RELEASE_NOTES.md', 'SHA256SUMS.txt']
+  // The same runtime the installer carries is also published as a standalone
+  // bundle with its catalog, so in-app "check for online versions" has a
+  // matching entry instead of falling back to an older release.
+  const runtimeSource = join(root, 'build/runtime')
+  const catalogPath = join(runtimeSource, 'runtime-catalog.json')
+  let runtimeAsset = ''
+  let haveRuntimeAsset = false
+  if (existsSync(catalogPath)) {
+    const catalog = JSON.parse(await readFile(catalogPath, 'utf8'))
+    const entry = (catalog.runtimes ?? []).find(candidate => candidate.id === bundled.id)
+    if (!entry) throw new Error('The runtime catalog has no entry for the bundled runtime')
+    runtimeAsset = entry.asset
+    const assetPath = join(runtimeSource, runtimeAsset)
+    if (!existsSync(assetPath)) throw new Error(`The runtime catalog names a missing asset: ${runtimeAsset}`)
+    const bytes = await readFile(assetPath)
+    if (digest(bytes) !== entry.sha256 || bytes.length !== entry.size) throw new Error('The runtime archive does not match its catalog entry')
+    haveRuntimeAsset = true
+  }
+  const allowed = [installer, 'dsh-mygo-signing.cer', 'START_HERE.zh-CN.md', 'RELEASE_NOTES.md', 'SHA256SUMS.txt',
+    ...(haveRuntimeAsset ? [runtimeAsset, 'runtime-catalog.json'] : [])]
   const output = join(root, 'build/release', `v${identity.version}`)
   await mkdir(output, { recursive: true })
   if ((await readdir(output)).some(name => !allowed.includes(name))) throw new Error('Unexpected file in release output; use an empty release directory')
   await copyFile(join(app, `dsh-mygo Setup ${identity.version} amd64.exe`), join(output, installer))
+  if (haveRuntimeAsset) {
+    await copyFile(join(runtimeSource, runtimeAsset), join(output, runtimeAsset))
+    await copyFile(catalogPath, join(output, 'runtime-catalog.json'))
+  }
   const certificate = await readFile(join(root, '.signing/dsh-mygo.cer'))
   await writeFile(join(output, 'dsh-mygo-signing.cer'), certificate)
   await copyFile(join(root, 'docs/getting-started.md'), join(output, 'START_HERE.zh-CN.md'))
@@ -75,6 +98,7 @@ ${patchNotes}
 ## 本版包含
 
 - 应用与 DSH 运行时同包安装；运行时仍按独立 bundle 维护，可在菜单里替换或删除。
+${haveRuntimeAsset ? `- 同一份运行时以 \`${runtimeAsset}\` 独立发布，并附 \`runtime-catalog.json\`：菜单「检查在线版本」可直接发现并安装本版运行时。\n` : ''}
 - 窗口托管 Host 的 web 应用：会话、模型、插件、审批、设置都在界面里。
 - 启动失败、超时与 Host 退出显示错误页；首次启动失败会提示以安全模式重启。
 - 日志写入 \`logs/shell.log\`。
