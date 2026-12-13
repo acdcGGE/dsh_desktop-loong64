@@ -63,6 +63,7 @@ func main() {
 		PatchDir:         webPanelPatchDir(plan.StateRoot),
 		DataDir:          wailshell.DataDirFor(plan.StateRoot),
 		Icon:             loadIcon(),
+		MenuIcon:         loadMenuIcon(),
 	}); err != nil {
 		log.Fatal(err)
 	}
@@ -77,6 +78,20 @@ func loadIcon() []byte {
 		return nil
 	}
 	icon, err := os.ReadFile(filepath.Join(dir, "icon.png"))
+	if err != nil {
+		return nil
+	}
+	return icon
+}
+
+// loadMenuIcon returns the small PNG used for the top-level menu entry. A
+// missing icon simply leaves the menu without a bitmap.
+func loadMenuIcon() []byte {
+	dir, err := appdir.Path(appdir.Resources)
+	if err != nil {
+		return nil
+	}
+	icon, err := os.ReadFile(filepath.Join(dir, "menu-icon.png"))
 	if err != nil {
 		return nil
 	}

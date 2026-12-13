@@ -60,6 +60,10 @@ type Config struct {
 	// to it when the executable has no icon resource under the id it looks for,
 	// and the build's icon may land under a different id, so pass it always.
 	Icon []byte
+	// MenuIcon is a small (22px) PNG for the top-level menu entry. GTK renders
+	// menu bitmaps at native size, so the full-resolution window icon is too
+	// large and gets cropped; a dedicated small asset keeps the menubar tidy.
+	MenuIcon []byte
 
 	Width  int
 	Height int
@@ -542,6 +546,11 @@ func (r *hostRunner) switchTo(change func() error) {
 func (r *hostRunner) menu() *application.Menu {
 	menu := application.NewMenu()
 	ui := menu.AddSubmenu("界面")
+	if len(r.cfg.MenuIcon) > 0 {
+		if top := menu.FindByLabel("界面"); top != nil {
+			top.SetBitmap(r.cfg.MenuIcon)
+		}
+	}
 	choice := ui.AddSubmenu("Runtime")
 	if r.cfg.Runtimes == nil {
 		choice.Add("由启动参数指定").SetEnabled(false)
@@ -646,7 +655,37 @@ func (r *hostRunner) menu() *application.Menu {
 		r.toggleSafeMode()
 	})
 	ui.Add("退出").OnClick(func(*application.Context) { r.quit() })
+	ui.AddSeparator()
+	ui.Add("关于 dsh-mygo").OnClick(func(*application.Context) { r.showAbout() })
 	return menu
+}
+
+// showAbout raises an informational dialog with the shell and runtime versions.
+// The dialog carries the app icon so it matches the window and menubar.
+func (r *hostRunner) showAbout() {
+	node := ""
+	if r.cfg.Runtimes != nil {
+		if selected, ok := r.cfg.Runtimes.Selected(); ok {
+			node = selected.Node
+		}
+	}
+	message := fmt.Sprintf(
+		"dsh-mygo %s\n\nDeepSeek Harness 桌面客户端\n\n"+
+			"应用版本：%s\n"+
+			"DSH 版本：%s\n"+
+			"Node 版本：%s\n"+
+			"协议版本：%d\n\n"+
+			"项目：%s",
+		version.App, version.App, version.DSH, node, version.Protocol, version.Repository,
+	)
+	about := r.app.Dialog.Info().
+		SetTitle("关于 dsh-mygo").
+		SetMessage(message)
+	if len(r.cfg.Icon) > 0 {
+		about.SetIcon(r.cfg.Icon)
+	}
+	about.AddButton("确定").SetAsDefault()
+	about.Show()
 }
 
 // confirmRemove deletes an installed runtime after a confirmation, including
