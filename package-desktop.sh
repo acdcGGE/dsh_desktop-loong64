@@ -36,6 +36,11 @@ export DSH_DESKTOP_TARGET_PLATFORM=linux
 export DSH_DESKTOP_TARGET_ARCH=loong64
 export DSH_DESKTOP_ELECTRON_DIST="$ELECTRON_DIST"
 export DSH_LOONG64_RIPGREP_SHIM="$HERE/shims/@vscode+ripgrep-linux-loong64"
+export DSH_LOONG64_PTY_NODE="${DSH_LOONG64_PTY_NODE:-$HERE/artifacts/pty-linux-loong64.node}"
+export DSH_KEEP_FAILED_RUNTIME="${DSH_KEEP_FAILED_RUNTIME:-1}"
+export DSH_SKIP_OFFICE_SMOKE="${DSH_SKIP_OFFICE_SMOKE:-0}"
+export DSH_LOONG64_OFFICE_WASM="${DSH_LOONG64_OFFICE_WASM:-$HERE/artifacts/libreoffice-kit-wasm}"
+export DSH_LOONG64_SHERPA_DIR="${DSH_LOONG64_SHERPA_DIR:-$HERE/artifacts/sherpa-onnx-linux-loong64}"
 # 本地构建没有官方签名凭据, 走 unsigned 路径
 export DSH_DESKTOP_UNSIGNED=1
 # 官方发布时才由 dotenv 提供; 本地构建自行指定

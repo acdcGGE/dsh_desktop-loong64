@@ -77,6 +77,24 @@ python3 prime-runtime-cache.py       # 预填 runtime 下载缓存，避免构�
 
 未签名构建（`DSH_DESKTOP_UNSIGNED=1`），适合本地/内部分发。
 
+## loong64 原生依赖补齐
+
+上游运行时里两个包没有 loong64 构建，本仓库给出可用方案（均由本仓库脚本产出，`artifacts/` 不入库）：
+
+| 上游包 | 问题 | 方案 | 复现 |
+| --- | --- | --- | --- |
+| `@deepseek-ai/libreoffice-kit` | 只发布 x64/arm64 原生 LOK 引擎 | 用官方跨平台 WASM 引擎 `@deepseek-ai/libreoffice-kit-wasm`，kit 自身会在无原生引擎时回退到它 | `./fetch-office-wasm.sh` |
+| `sherpa-onnx-node` | 仅 JS 外壳，原生库来自不存在的 loong64 平台包 | 源码编译 `sherpa-onnx` + 系统 `onnxruntime`，产出 `sherpa-onnx-linux-loong64` | `./build-sherpa-onnx.sh` |
+
+两个脚本的产物路径分别是 `artifacts/libreoffice-kit-wasm/`、`artifacts/sherpa-onnx-linux-loong64/`，
+`package-desktop.sh` 通过 `DSH_LOONG64_OFFICE_WASM` / `DSH_LOONG64_SHERPA_DIR` 注入到 runtime。
+
+说明：
+- WASM 引擎比原生 LOK 慢一些，但能让 DOCX/XLSX/PPTX → PDF、转图、重算在 loong64 上真正可用（打包冒烟已验证）。
+- WASM 引擎在 loong64 的 Node 24 下会抛 `LibreOfficeKit raised an unknown C++ exception`，但**在 Electron 运行时正常**，应用实际就跑在后者里。
+- `sherpa-onnx` 语言模型（ASR/TTS/VAD）体积大，不随包分发，需自行下载放置。
+
+
 ## 已验证
 
 上游 `dsh-v0.2.2-rc.5`（`9c2670d3bce5`）· Electron 43.7.7 · Node 24.14.0 + pnpm 11.28.5 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg 全流程 EXIT=0。历史记录见 `BUILD-RECORD.md`。

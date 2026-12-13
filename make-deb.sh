@@ -56,7 +56,7 @@ fi
 VERSION="$(python3 -c "import json;print(json.load(open('$SRC_TREE/apps/desktop/package.json'))['version'])")"
 # Debian 版本规范: upstream 版本里不能出现 '-', 用 '~' 表示预发布(排序低于正式版)
 # 注意 '~' 必须经变量引入, 直接写进 ${VAR//x/~} 会被 shell 做 tilde 展开
-TILDE='~'
+TILDE='.'  # loong64-adaption5: 与 GitHub 资产命名规范化保持一致('~' 会被改成 '.')
 DEB_VER="${VERSION//-/$TILDE}-${DEB_REVISION}"
 PKG="deepseek-harness_${DEB_VER}_${ARCH}.deb"
 ICON_SRC="$SRC_TREE/apps/desktop/resources/icon.png"

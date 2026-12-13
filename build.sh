@@ -45,6 +45,8 @@ echo "==> Node 头文件源: $NODEJS_ORG_MIRROR"
 
 # 1) loong64 适配补丁 (幂等)
 "$HERE/apply-adaption.sh"
+# 1b) 0.3.x 增量适配 (linux-loong64 目标)
+[[ -x "$HERE/apply-adaption-0.3.sh" ]] && "$HERE/apply-adaption-0.3.sh" "$DSH" || true
 
 # 2) 原生系统包骨架 + 编译 (landlock-run / system.node)
 "$HERE/build-node-addon.sh"

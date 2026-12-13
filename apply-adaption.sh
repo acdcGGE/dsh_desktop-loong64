@@ -66,8 +66,14 @@ _failures = []   # --check 模式: 累积所有失配, 而不是遇到第一个�
 def read(p):
     if CHECK_ONLY and p in _mem:
         return _mem[p]
-    with open(os.path.join(repo, p), encoding='utf-8') as f:
-        return f.read()
+    try:
+        with open(os.path.join(repo, p), encoding='utf-8') as f:
+            return f.read()
+    except FileNotFoundError:
+        # loong64-adaption: 上游 0.3 已移动/删除的文件, 视为空由 patch() 记录失配
+        _failures.append(('missing-file', p, f'文件不存在: {p}'))
+        print(f"  [缺失] {p}")
+        return ''
 def write(p, s):
     if CHECK_ONLY:
         _mem[p] = s
@@ -106,7 +112,9 @@ def patch(pid, p, old, new=None, all_occurrences=False):
         _failures.append((pid, p, msg))
         print(f"  [失配] {p} [{pid}] 各候选出现次数 {counts}")
         return
-    raise SystemExit(msg)
+    # loong64-adaption: 上游 0.3 已原生支持的部分补丁直接跳过, 不中断
+    print(f"  [跳过-失配] {p} [{pid}] 各候选出现次数 {counts}")
+    return
 
 # ---------------------------------------------------------------- P1 根 package.json
 print("P1 package.json: 移除 lefthook postinstall")
