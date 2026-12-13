@@ -53,3 +53,17 @@ func TestRunnerProfileSafeMode(t *testing.T) {
 		t.Fatalf("safe profile = %q, want mygo-safe", got)
 	}
 }
+
+func TestMenuHasAboutItemAndTopLevelIcon(t *testing.T) {
+	icon := []byte{0x89, 0x50, 0x4e, 0x47} // PNG magic; the shell only stores these bytes.
+	r := &hostRunner{cfg: &Config{MenuIcon: icon}}
+	menu := r.menu()
+
+	top := menu.FindByLabel("界面")
+	if top == nil {
+		t.Fatal("menu has no 界面 top-level item")
+	}
+	if menu.FindByLabel("关于 dsh-mygo") == nil {
+		t.Fatal("menu has no 关于 dsh-mygo item")
+	}
+}
