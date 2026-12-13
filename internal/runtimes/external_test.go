@@ -16,11 +16,11 @@ func TestProbeExternalVersions(t *testing.T) {
 	path := os.Getenv("PATH")
 	if runtime.GOOS == "windows" {
 		writeScript(t, filepath.Join(dir, "node.cmd"), "v24.14.0")
-		writeScript(t, filepath.Join(dir, "dsh.cmd"), "0.2.2-rc.5")
+		writeScript(t, filepath.Join(dir, "dsh.cmd"), version.DSH)
 		path = dir + string(os.PathListSeparator) + path
 	} else {
 		writeScript(t, filepath.Join(dir, "node"), "v24.14.0")
-		writeScript(t, filepath.Join(dir, "dsh"), "0.2.2-rc.5")
+		writeScript(t, filepath.Join(dir, "dsh"), version.DSH)
 		path = dir + string(os.PathListSeparator) + path
 	}
 	t.Setenv("PATH", path)
@@ -28,7 +28,7 @@ func TestProbeExternalVersions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProbeExternal: %v", err)
 	}
-	if !result.Compatible || result.DSHVersion != "0.2.2-rc.5" || result.NodeVersion != "24.14.0" {
+	if !result.Compatible || result.DSHVersion != version.DSH || result.NodeVersion != "24.14.0" {
 		t.Fatalf("unexpected probe: %+v", result)
 	}
 	if !strings.HasPrefix(result.Runtime().ID, "external-") {

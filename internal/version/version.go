@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	App             = "0.2.2-rc.5"
+	App             = "0.3.0-rc.1"
 	Identifier      = "com.acdcgge.dshmygo"
 	Protocol        = 1
-	DSH             = "0.2.2-rc.5"
+	DSH             = "0.3.0-rc.1"
 	Repository      = "acdcGGE/dsh_desktop-loong64"
-	AppMin          = "0.2.2-rc.5"
-	AppMaxExclusive = "0.2.3"
+	AppMin          = "0.3.0-rc.1"
+	AppMaxExclusive = "0.3.1"
 )
 
 // CompareAppVersion compares two versions of the form major.minor.patch with

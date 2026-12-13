@@ -5,6 +5,6 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "dependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5"
+    "@deepseek-ai/dsh": "0.3.0-rc.1"
   }
 }

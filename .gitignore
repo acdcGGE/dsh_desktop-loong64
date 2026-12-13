@@ -10,5 +10,6 @@
 /runtime/manifest.json
 /resources/runtime/
 /resources/pnpm/
+/resources/linux-*/
 mygo_windows_*.syso
 debug.log
