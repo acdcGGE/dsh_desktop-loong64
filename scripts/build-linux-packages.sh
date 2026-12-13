@@ -18,6 +18,10 @@ PAYLOAD_DIR=${1:?usage: build-linux-packages.sh <payload-dir> <out-dir>}
 OUT_DIR=${2:?usage: build-linux-packages.sh <payload-dir> <out-dir>}
 
 MAINTAINER=${MAINTAINER:-'dsh-mygo <acdcgge@users.noreply.github.com>'}
+# The GTK application id of the shell. A Wayland session and Cinnamon find
+# the desktop entry of a running window by it, so the entry is installed
+# under this name as well.
+APP_ID=${APP_ID:-com.acdcgge.dshmygo}
 # The shell dlopens GTK4, WebKitGTK 6.0 and libsoup3 at runtime; see the
 # `strings`/ldd check in docs/subsystem/packaging-updates.md.
 DEB_DEPS='libgtk-4-1, libwebkitgtk-6.0-4 | libwebkit2gtk-6.0-4, libsoup-3.0-0'
@@ -27,6 +31,25 @@ ARCH_DEP_BLOCK=$'depend = gtk4\ndepend = webkitgtk-6.0\ndepend = libsoup3\n'
 ZERO_SHA256=0000000000000000000000000000000000000000000000000000000000000000
 
 copytree() { mkdir -p "$2"; cp -r "$1"/. "$2"/; }
+
+# scale_icon writes a square copy of the source picture at the given size.
+# The icon theme serves each size from its own directory, and a launcher asks
+# for the size it draws; a picture of the wrong size is ignored there and
+# leaves the launcher with a generic placeholder.
+scale_icon() { # src size dst
+  local src="$1" size="$2" dst="$3"
+  if command -v magick >/dev/null 2>&1; then
+    magick "$src" -resize "${size}x${size}" -background none -extent "${size}x${size}" \
+      -strip "PNG32:$dst"
+  elif command -v convert >/dev/null 2>&1; then
+    convert "$src" -resize "${size}x${size}" -background none -extent "${size}x${size}" \
+      -strip "PNG32:$dst"
+  else
+    # No scaler at hand: copy the picture, so the entry still resolves. The
+    # theme scales it down when it draws it.
+    cp "$src" "$dst"
+  fi
+}
 
 payload_for() { # arch -> tar.gz path
   find "$PAYLOAD_DIR/linux-$1" -maxdepth 1 -name 'dsh-mygo-*-linux-'"$1"'.tar.gz' | head -1
@@ -65,8 +88,31 @@ build_deb() { # rootfs larch ver_deb outfile
     printf ' Wails desktop shell for DeepSeek Harness, with bundled Node, DSH and host\n'
     printf ' bundle. Installs under /opt/dsh-mygo.\n'
   } > "$work/control-root/control"
+  # The icon theme and the desktop database cache what the panel reads. They
+  # keep serving the state of before the install until they are rebuilt, and
+  # the launcher then shows a generic placeholder instead of the icon.
+  {
+    printf '#!/bin/sh\n'
+    printf 'set -e\n'
+    printf 'if command -v gtk-update-icon-cache >/dev/null 2>&1; then\n'
+    printf '  gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true\n'
+    printf 'fi\n'
+    printf 'if command -v update-desktop-database >/dev/null 2>&1; then\n'
+    printf '  update-desktop-database -q /usr/share/applications || true\n'
+    printf 'fi\n'
+    printf 'exit 0\n'
+  } > "$work/control-root/postinst"
+  {
+    printf '#!/bin/sh\n'
+    printf 'set -e\n'
+    printf 'if command -v update-desktop-database >/dev/null 2>&1; then\n'
+    printf '  update-desktop-database -q /usr/share/applications || true\n'
+    printf 'fi\n'
+    printf 'exit 0\n'
+  } > "$work/control-root/prerm"
+  chmod 0755 "$work/control-root/postinst" "$work/control-root/prerm"
   echo '2.0' > "$work/debian-binary"
-  tar czf "$work/control.tar.gz" -C "$work/control-root" ./control
+  tar czf "$work/control.tar.gz" -C "$work/control-root" ./control ./postinst ./prerm
   tar czf "$work/data.tar.gz" -C "$work/data" opt usr
   rm -f "$out"
   ar rcs "$out" "$work/debian-binary" "$work/control.tar.gz" "$work/data.tar.gz"
@@ -119,10 +165,41 @@ build_arch() { # rootfs parch ver_arch outfile
   (cd "$work/pkg" && bsdtar -cf "$work/mtree/.MTREE" --format=mtree \
     --options='!all,use-set,type,uid,gid,mode,size,link,time' .)
   cp "$work/mtree/.MTREE" "$work/pkg/.MTREE"
+  # The icon theme and the desktop database cache what the panel reads. They
+  # keep serving the state of before the install until they are rebuilt, and
+  # the launcher then shows a generic placeholder instead of the icon.
+  # makepkg runs the functions below around the install.
+  {
+    printf '#!/bin/sh\n'
+    printf '\n'
+    printf 'refresh_caches() {\n'
+    printf '  if command -v gtk-update-icon-cache >/dev/null 2>&1; then\n'
+    printf '    gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true\n'
+    printf '  fi\n'
+    printf '  if command -v update-desktop-database >/dev/null 2>&1; then\n'
+    printf '    update-desktop-database -q /usr/share/applications || true\n'
+    printf '  fi\n'
+    printf '}\n'
+    printf '\n'
+    printf 'post_install() {\n'
+    printf '  refresh_caches\n'
+    printf '}\n'
+    printf '\n'
+    printf 'post_upgrade() {\n'
+    printf '  refresh_caches\n'
+    printf '}\n'
+    printf '\n'
+    printf 'post_remove() {\n'
+    printf '  if command -v update-desktop-database >/dev/null 2>&1; then\n'
+    printf '    update-desktop-database -q /usr/share/applications || true\n'
+    printf '  fi\n'
+    printf '}\n'
+  } > "$work/pkg/.INSTALL"
+  chmod 0755 "$work/pkg/.INSTALL"
   rm -f "$out"
   # Same member order as makepkg: metadata first, then the payload.
   (cd "$work/pkg" && tar --zstd --transform='s,^\./,,' -cf "$out" \
-    .BUILDINFO .MTREE .PKGINFO opt usr)
+    .BUILDINFO .MTREE .PKGINFO .INSTALL opt usr)
   rm -rf "$work"
 }
 
@@ -145,17 +222,38 @@ for arch in amd64 loong64; do
   rootfs="$work/rootfs"
   mkdir -p "$rootfs/opt/dsh-mygo" \
            "$rootfs/usr/share/applications" \
-           "$rootfs/usr/share/icons/hicolor/256x256/apps" \
-           "$rootfs/usr/share/icons/hicolor/512x512/apps" \
            "$rootfs/usr/bin"
   install -m0755 "$work/payload/dsh-mygo" "$rootfs/opt/dsh-mygo/dsh-mygo"
   copytree "$work/payload/host"    "$rootfs/opt/dsh-mygo/host"
   copytree "$work/payload/runtime" "$rootfs/opt/dsh-mygo/runtime"
   install -m0644 "$work/payload/icon.png"       "$rootfs/opt/dsh-mygo/icon.png"
   install -m0644 "$work/payload/menu-icon.png"  "$rootfs/opt/dsh-mygo/menu-icon.png"
-  install -m0644 "$work/payload/dsh-mygo.desktop" "$rootfs/usr/share/applications/dsh-mygo.desktop"
-  install -m0644 "$work/payload/dsh-mygo.png" "$rootfs/usr/share/icons/hicolor/256x256/apps/dsh-mygo.png"
-  install -m0644 "$work/payload/dsh-mygo.png" "$rootfs/usr/share/icons/hicolor/512x512/apps/dsh-mygo.png"
+
+  # The desktop entry the shell writes StartupWMClass for, but the mygo
+  # release this build uses does not: an X11 session then cannot group the
+  # window with the entry and falls back to a generic placeholder icon in the
+  # taskbar. Add the key here, so the entry names the window it starts.
+  desktop="$work/dsh-mygo.desktop"
+  cp "$work/payload/dsh-mygo.desktop" "$desktop"
+  if ! grep -q '^StartupWMClass=' "$desktop"; then
+    printf 'StartupWMClass=dsh-mygo\n' >> "$desktop"
+  fi
+  # The window carries the GTK application id, which is how a Wayland
+  # session and Cinnamon's own lookup find the entry. Naming the file after
+  # it makes the app resolvable by that id as well.
+  install -m0644 "$desktop" "$rootfs/usr/share/applications/${APP_ID}.desktop"
+  install -m0644 "$desktop" "$rootfs/usr/share/applications/dsh-mygo.desktop"
+
+  # The icon theme serves each size from its own directory, and a panel asks
+  # for the size it draws. The payload holds one 1024x1024 picture, so it is
+  # scaled down into every directory a launcher may ask for; a file of the
+  # wrong size is ignored by the theme and leaves the launcher with the
+  # generic placeholder.
+  for size in 16 22 32 48 64 128 256 512; do
+    mkdir -p "$rootfs/usr/share/icons/hicolor/${size}x${size}/apps"
+    scale_icon "$work/payload/dsh-mygo.png" "$size" \
+      "$rootfs/usr/share/icons/hicolor/${size}x${size}/apps/dsh-mygo.png"
+  done
   # The desktop entry runs "dsh-mygo" from PATH; the binary lives under /opt.
   # exec keeps os.Executable() pointing at the real binary so the shell can
   # find its runtime next to itself.
