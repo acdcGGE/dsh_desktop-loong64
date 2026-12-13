@@ -24,6 +24,7 @@ DEB_DEPS='libgtk-4-1, libwebkitgtk-6.0-4 | libwebkit2gtk-6.0-4, libsoup-3.0-0'
 # .PKGINFO does not accept "a|b" alternatives: pacman reads the whole string
 # as one package name. Only real repository names may be listed here.
 ARCH_DEP_BLOCK=$'depend = gtk4\ndepend = webkitgtk-6.0\ndepend = libsoup3\n'
+ZERO_SHA256=0000000000000000000000000000000000000000000000000000000000000000
 
 copytree() { mkdir -p "$2"; cp -r "$1"/. "$2"/; }
 
@@ -52,18 +53,18 @@ build_deb() { # rootfs larch ver_deb outfile
   work=$(mktemp -d)
   mkdir -p "$work/control-root" "$work/data"
   cp -r "$rootfs"/. "$work/data"/
-  cat > "$work/control-root/control" <<EOF
-Package: dsh-mygo
-Version: $ver
-Section: utils
-Priority: optional
-Architecture: $larch
-Depends: $DEB_DEPS
-Maintainer: $MAINTAINER
-Description: dsh-mygo — DeepSeek Harness desktop shell
- Wails desktop shell for DeepSeek Harness, with bundled Node, DSH and host
- bundle. Installs under /opt/dsh-mygo.
-EOF
+  {
+    printf 'Package: dsh-mygo\n'
+    printf 'Version: %s\n' "$ver"
+    printf 'Section: utils\n'
+    printf 'Priority: optional\n'
+    printf 'Architecture: %s\n' "$larch"
+    printf 'Depends: %s\n' "$DEB_DEPS"
+    printf 'Maintainer: %s\n' "$MAINTAINER"
+    printf 'Description: dsh-mygo — DeepSeek Harness desktop shell\n'
+    printf ' Wails desktop shell for DeepSeek Harness, with bundled Node, DSH and host\n'
+    printf ' bundle. Installs under /opt/dsh-mygo.\n'
+  } > "$work/control-root/control"
   echo '2.0' > "$work/debian-binary"
   tar czf "$work/control.tar.gz" -C "$work/control-root" ./control
   tar czf "$work/data.tar.gz" -C "$work/data" opt usr
@@ -77,34 +78,51 @@ build_arch() { # rootfs parch ver_arch outfile
   work=$(mktemp -d)
   mkdir -p "$work/pkg"
   cp -r "$rootfs"/. "$work/pkg"/
-  cat > "$work/pkg/.PKGINFO" <<EOF
-pkgname = dsh-mygo
-pkgver = $ver
-pkgdesc = DeepSeek Harness desktop shell (bundled Node/DSH)
-url = https://github.com/acdcGGE/dsh_desktop-loong64
-builddate = $(date +%s)
-packager = $MAINTAINER
-size = $(du -sb "$work/pkg" | cut -f1)
-arch = $parch
-license = MIT
-${ARCH_DEP_BLOCK}EOF
-  cat > "$work/pkg/.BUILDINFO" <<EOF
-format = 2
-pkgname = dsh-mygo
-pkgbase = dsh-mygo
-pkgver = $ver
-pkgarch = $parch
-pkgbuild_sha256sum = 0000000000000000000000000000000000000000000000000000000000000000
-builddate = $(date +%s)
-buildenv = full
-options = strip !debug !lto
-EOF
+  # printf instead of a heredoc: a heredoc terminator that shares a line with
+  # a variable expansion is not recognized, and the file then swallows the
+  # rest of the script.
+  {
+    printf 'pkgname = dsh-mygo\n'
+    printf 'pkgver = %s\n' "$ver"
+    printf 'pkgdesc = DeepSeek Harness desktop shell (bundled Node/DSH)\n'
+    printf 'url = https://github.com/acdcGGE/dsh_desktop-loong64\n'
+    printf 'builddate = %s\n' "$(date +%s)"
+    printf 'packager = %s\n' "$MAINTAINER"
+    printf 'size = %s\n' "$(du -sb "$work/pkg" | cut -f1)"
+    printf 'arch = %s\n' "$parch"
+    printf 'license = MIT\n'
+    printf '%s' "$ARCH_DEP_BLOCK"
+  } > "$work/pkg/.PKGINFO"
+  {
+    printf 'format = 2\n'
+    printf 'pkgname = dsh-mygo\n'
+    printf 'pkgbase = dsh-mygo\n'
+    printf 'pkgver = %s\n' "$ver"
+    printf 'pkgarch = %s\n' "$parch"
+    printf 'pkgbuild_sha256sum = %s\n' "$ZERO_SHA256"
+    printf 'builddate = %s\n' "$(date +%s)"
+    printf 'buildenv = full\n'
+    printf 'options = strip !debug !lto\n'
+  } > "$work/pkg/.BUILDINFO"
+
+  # The two metadata files must stay separate: pacman parses .PKGINFO as the
+  # package description and warns about every key it does not know.
+  if grep -qE '^(format|pkgarch|pkgbuild_sha256sum|buildenv|options) =' "$work/pkg/.PKGINFO"; then
+    echo ".PKGINFO contains .BUILDINFO keys" >&2
+    exit 1
+  fi
+  for key in 'pkgname = dsh-mygo' "pkgver = $ver" "arch = $parch" 'depend = webkitgtk-6.0'; do
+    grep -qxF "$key" "$work/pkg/.PKGINFO" || { echo ".PKGINFO misses: $key" >&2; exit 1; }
+  done
+
   mkdir -p "$work/mtree"
   (cd "$work/pkg" && bsdtar -cf "$work/mtree/.MTREE" --format=mtree \
     --options='!all,use-set,type,uid,gid,mode,size,link,time' .)
   cp "$work/mtree/.MTREE" "$work/pkg/.MTREE"
   rm -f "$out"
-  (cd "$work/pkg" && tar --zstd --transform='s,^\./,,' -cf "$out" .)
+  # Same member order as makepkg: metadata first, then the payload.
+  (cd "$work/pkg" && tar --zstd --transform='s,^\./,,' -cf "$out" \
+    .BUILDINFO .MTREE .PKGINFO opt usr)
   rm -rf "$work"
 }
 
