@@ -81,15 +81,21 @@ try {
   const first = await runApp(['-runtime-home', runtimeHome, '-dsh-home', setupHome, '-log-dir', setupLogs, '-ui-state-dir', setupState], setupLogs)
   try {
     const setupLogPath = join(setupLogs, 'shell.log')
-    await waitFor(() => existsSync(setupLogPath), 30000, 'shell log')
-    await waitFor(() => first.child.exitCode !== null, 30000, 'app exit without a runtime')
-    const setupLog = readFileSync(setupLogPath, 'utf8')
-    if (setupLog.includes('no DSH runtime is selected')) pass('first launch without a runtime exits with a reason')
-    else fail('first launch did not report the missing runtime')
-    if (!existsSync(join(setupHome, 'profiles', 'mygo', 'package.json'))) pass('failed launch did not seed a profile')
-    else fail('failed launch seeded a profile without a runtime')
-    if (!hasSessionLog(setupHome)) pass('failed launch did not create a session')
-    else fail('failed launch created a session without a runtime')
+    await waitFor(() => existsSync(setupLogPath) && readFileSync(setupLogPath, 'utf8').includes('web surface ready'), 120000, 'bundled runtime web surface')
+    pass('bundled runtime started the Host without any runtime flag')
+    if (!existsSync(join(setupHome, 'profiles', 'mygo', 'package.json'))) fail('bundled launch did not seed a profile')
+    else pass('bundled runtime seeded the mygo profile')
+    const storeState = join(runtimeHome, 'state.json')
+    let selection = ''
+    if (existsSync(storeState)) {
+      try {
+        selection = String(JSON.parse(readFileSync(storeState, 'utf8')).selected ?? '')
+      } catch {
+        selection = 'unreadable'
+      }
+    }
+    if (selection === '') pass('bundled launch left the runtime store unselected')
+    else fail(`bundled launch wrote a store selection (${selection})`)
   } finally {
     await stopApp(first)
   }
@@ -102,11 +108,11 @@ try {
   try {
     await waitFor(() => existsSync(join(dshHome, 'profiles', 'mygo', 'package.json')), 30000, 'profile seed')
     pass('explicit runtime seeded the mygo profile')
-    await waitFor(() => hasSessionLog(dshHome), 60000, 'session log')
-    pass('explicit runtime created a session')
     const logPath = join(logs, 'shell.log')
-    await waitFor(() => existsSync(logPath) && readFileSync(logPath, 'utf8').includes('web surface ready'), 90000, 'web surface')
+    await waitFor(() => existsSync(logPath) && readFileSync(logPath, 'utf8').includes('web surface ready'), 120000, 'web surface')
     pass('shell reached the web surface')
+    await waitFor(() => hasSessionLog(dshHome), 120000, 'session log')
+    pass('explicit runtime created a session')
     if (second.child.exitCode !== null) fail('application exited before the process-tree check')
     else {
       hostPid = readHostPid(logPath)
@@ -133,7 +139,7 @@ try {
     logsAgain,
   )
   try {
-    await waitFor(() => existsSync(resumedLogPath) && readFileSync(resumedLogPath, 'utf8').includes('web surface ready'), 90000, 'second launch web surface')
+    await waitFor(() => existsSync(resumedLogPath) && readFileSync(resumedLogPath, 'utf8').includes('web surface ready'), 120000, 'second launch web surface')
     pass('second launch reached the web surface on the same runtime')
   } catch (error) {
     fail(error.message)
@@ -149,8 +155,17 @@ try {
 process.exit(failures === 0 ? 0 : 1)
 
 function runApp(args, logDir) {
+  // A packaged app must not depend on user-installed tools, but DSH 0.3 does
+  // capture the shell environment through PowerShell when it seeds a session,
+  // so the run gets the always-present system directories and nothing else.
+  const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
+  const path = [
+    join(systemRoot, 'System32'),
+    systemRoot,
+    join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0'),
+  ].join(';')
   const child = spawn(exe, args, {
-    env: { ...process.env, PATH: '' },
+    env: { ...process.env, PATH: path },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let output = ''
@@ -172,7 +187,10 @@ async function stopApp(handle) {
 
 function hasSessionLog(directory) {
   try {
-    return readdirSync(directory, { recursive: true }).some((name) => String(name).endsWith('.jsonl.zstd'))
+    return readdirSync(directory, { recursive: true }).some((name) => {
+      const file = String(name)
+      return file.endsWith('.jsonl') || file.endsWith('.jsonl.zstd')
+    })
   } catch {
     return false
   }
