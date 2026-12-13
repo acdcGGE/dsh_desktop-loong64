@@ -132,7 +132,91 @@ func (m *Manager) Load() error {
 		return m.corruptState(path, err.Error())
 	}
 	m.state = loaded
+	// An install placed over an older one inherits that install's store. Drop
+	// the entries this build can no longer launch — a path that is gone, a host
+	// version outside the current range, or the app's own bundled runtime
+	// recorded as external — so the previous runtime stops showing up (and
+	// stops being read) after an upgrade. A selection that pointed at one of
+	// them falls back to the bundled runtime.
+	if m.pruneLocked() {
+		if err := m.saveLocked(); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// pruneLocked removes unusable store entries and reports whether it changed
+// anything. The bundled runtime is never a store entry: it is discovered from
+// the install directory, so a copy recorded from an earlier install is stale.
+func (m *Manager) pruneLocked() bool {
+	bundled := ""
+	if m.ResourcesDir != "" {
+		bundled = filepath.Join(m.ResourcesDir, "runtime")
+	}
+	kept := m.state.Runtimes[:0]
+	changed := false
+	for _, entry := range m.state.Runtimes {
+		if staleEntry(entry, bundled) {
+			changed = true
+			// A managed runtime is the app's own copy under the store root; once
+			// no build can launch it, its hundreds of megabytes are dead weight
+			// left over from the previous install. External runtimes are the
+			// user's own DSH and are never deleted.
+			if entry.Kind == KindManaged && withinRoot(entry.Dir, m.Root) {
+				_ = os.RemoveAll(entry.Dir)
+			}
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	if !changed {
+		return false
+	}
+	m.state.Runtimes = kept
+	if m.state.Selected != "" && !m.hasLocked(m.state.Selected) {
+		m.state.Selected = ""
+	}
+	return true
+}
+
+// staleEntry reports whether the app could not launch the entry any more.
+func staleEntry(entry Runtime, bundledDir string) bool {
+	if inRange, err := version.AppVersionInRange(entry.HostVersion, version.AppMin, version.AppMaxExclusive); err == nil && !inRange {
+		return true
+	}
+	if bundledDir != "" && entry.Dir != "" && strings.EqualFold(filepath.Clean(entry.Dir), filepath.Clean(bundledDir)) {
+		return true
+	}
+	switch entry.Kind {
+	case KindManaged, KindLegacy:
+		return !fileExists(filepath.Join(entry.Dir, "manifest.json"))
+	case KindExternal:
+		return entry.Command == "" || !fileExists(entry.Command)
+	}
+	return false
+}
+
+func (m *Manager) hasLocked(id string) bool {
+	for _, entry := range m.state.Runtimes {
+		if entry.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// withinRoot guards deletions to the store root: a managed dir outside it is
+// not ours to remove.
+func withinRoot(dir, root string) bool {
+	if dir == "" || root == "" {
+		return false
+	}
+	relative, err := filepath.Rel(root, dir)
+	if err != nil || relative == "." || relative == ".." {
+		return false
+	}
+	return !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func (m *Manager) corruptState(path, reason string) error {

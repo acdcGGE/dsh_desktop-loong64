@@ -758,6 +758,10 @@ func runtimeLabel(item runtimes.Runtime) string {
 		return "目录 " + item.Dir
 	case runtimes.KindLegacy:
 		return "随包 Runtime（Node " + item.Node + "）"
+	case runtimes.KindExternal:
+		return "外部 DSH " + item.DSH + "（Node " + item.Node + "）"
+	case runtimes.KindManaged:
+		return "已安装 Runtime（Node " + item.Node + "）"
 	default:
 		return item.ID
 	}
