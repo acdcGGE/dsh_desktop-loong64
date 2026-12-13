@@ -2,10 +2,59 @@ package wailshell
 
 import (
 	"encoding/base64"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestProcessMemoryBudgetDefaultsAndOverride(t *testing.T) {
+	keys := make([]string, 0, len(processMemoryDefaults))
+	previous := map[string]string{}
+	present := map[string]bool{}
+	for _, entry := range processMemoryDefaults {
+		keys = append(keys, entry.key)
+		if value, ok := os.LookupEnv(entry.key); ok {
+			previous[entry.key] = value
+			present[entry.key] = true
+		}
+	}
+	t.Cleanup(func() {
+		for _, key := range keys {
+			if present[key] {
+				_ = os.Setenv(key, previous[key])
+				continue
+			}
+			_ = os.Unsetenv(key)
+		}
+	})
+
+	for _, key := range keys {
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applyProcessMemoryBudget()
+	for _, entry := range processMemoryDefaults {
+		if got := os.Getenv(entry.key); got != entry.value {
+			t.Fatalf("%s = %q, want %q", entry.key, got, entry.value)
+		}
+	}
+
+	if err := os.Setenv("JSC_gcMaxHeapSize", "33554432"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Setenv("GSK_RENDERER", "ngl"); err != nil {
+		t.Fatal(err)
+	}
+	applyProcessMemoryBudget()
+	if got := os.Getenv("JSC_gcMaxHeapSize"); got != "33554432" {
+		t.Fatalf("explicit JSC_gcMaxHeapSize was overwritten: %q", got)
+	}
+	if got := os.Getenv("GSK_RENDERER"); got != "ngl" {
+		t.Fatalf("explicit GSK_RENDERER was overwritten: %q", got)
+	}
+}
 
 func TestDataDirForStaysInsideTheStateRoot(t *testing.T) {
 	if got := DataDirFor(""); got != "" {

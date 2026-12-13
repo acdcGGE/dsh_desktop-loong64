@@ -38,6 +38,26 @@ exe 旁放空的 `portable` 或 `portable.txt`，或用 `-portable`：runtime st
 | 壳日志、WebView2 数据、窗口状态 | Windows `%APPDATA%\dsh-mygo` |
 | 缓存与 runtime store | Windows `%LOCALAPPDATA%\dsh-mygo` |
 
+## 内存占用
+
+壳自身是 GTK 4 + WebKitGTK 进程组，内存大头是 WebKit 的 web process 与 GL 驱动。启动时按下列默认值收紧，用户显式设置优先：
+
+| 环境变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `JSC_gcMaxHeapSize` | `67108864` | WebKit web process 的 JS 堆上限（64 MB） |
+| `GSK_RENDERER` | `cairo` | GTK 不用 GL 上下文，省掉 llvmpipe/libLLVM 映射 |
+| `MALLOC_MMAP_THRESHOLD_` | `131072` | 大块走 mmap，释放即归还系统 |
+| `MALLOC_TRIM_THRESHOLD_` | `131072` | glibc 更积极回收堆顶空闲 |
+| `MALLOC_TOP_PAD_` | `0` | 不预分配堆顶 |
+| `NODE_OPTIONS` | 追加 `--max-old-space-size=256 --max-semi-space-size=16` | Host 的 V8 堆上限 |
+
+实测（Linux x64，DSH web panel 冷启动后稳定态，3 轮均值）：进程组 RSS 约 1219 MB → 1051 MB，PSS 约 884 MB → 712 MB。
+
+```sh
+GSK_RENDERER=ngl dsh-mygo          # 恢复硬件加速
+JSC_gcMaxHeapSize=134217728 dsh-mygo   # 放宽 JS 堆
+```
+
 ## 开发
 
 ```sh

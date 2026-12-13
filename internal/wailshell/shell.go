@@ -194,6 +194,7 @@ func htmlEscape(value string) string {
 // Run starts the Host, opens the window and blocks until it closes. It returns
 // the Wails run error; the Host is always stopped before returning.
 func Run(cfg Config) error {
+	applyProcessMemoryBudget()
 	if cfg.StartupTimeout <= 0 {
 		cfg.StartupTimeout = 90 * time.Second
 	}

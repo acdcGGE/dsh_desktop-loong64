@@ -56,7 +56,7 @@ type ExternalLaunchOptions struct {
 // A Command override wins over DshDir, which wins over a bundled runtime under
 // ResourcesDir, which wins over the installed dsh executable on PATH.
 func ResolveLaunch(options LaunchOptions) (Config, error) {
-	environment := os.Environ()
+	environment := withNodeMemoryBudget(os.Environ())
 	if options.DSHHome != "" {
 		absoluteHome, err := filepath.Abs(options.DSHHome)
 		if err != nil {
@@ -246,7 +246,7 @@ func ExternalLaunch(options ExternalLaunchOptions) (Config, error) {
 }
 
 func environmentFor(dshHome string) []string {
-	environment := os.Environ()
+	environment := withNodeMemoryBudget(os.Environ())
 	if dshHome != "" {
 		if absolute, err := filepath.Abs(dshHome); err == nil {
 			environment = setEnv(environment, "DSH_HOME", absolute)
