@@ -7,6 +7,20 @@ import { fileURLToPath } from 'node:url'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
+// releaseHeader is the logo block every release page opens with. GitHub keeps
+// <p align="center"> in release bodies but not every wrapper it accepts in
+// markdown, so each line is its own centered paragraph: the logo, then the
+// version, the platform and the bundled versions.
+export function releaseHeader(identity, platform) {
+  const logo = `https://raw.githubusercontent.com/${identity.repository}/wails-shell/resources/icon.png`
+  return [
+    `<p align="center"><img src="${logo}" width="128" height="128" alt="dsh-mygo"></p>`,
+    `<p align="center"><strong>dsh-mygo ${identity.version}</strong></p>`,
+    `<p align="center">DeepSeek Harness 桌面壳 · ${platform}</p>`,
+    `<p align="center">Node ${identity.nodeRuntime} · DSH ${identity.dsh} · 自带 pnpm</p>`,
+  ].join('\n\n')
+}
+
 // Only these named inputs become attachments. Never copy the signing directory
 // or development environment wholesale into a distributable folder.
 export async function prepareRelease(root) {
@@ -81,7 +95,7 @@ export async function prepareRelease(root) {
 - 增加打包后真实 provider 导入检查，并按版本精确校验安装器。
 
 ` : ''
-  await writeFile(join(output, 'RELEASE_NOTES.md'), `# dsh-mygo v${identity.version} · Windows 公开测试版
+  await writeFile(join(output, 'RELEASE_NOTES.md'), `${releaseHeader(identity, 'Windows x64')}
 
 Windows x64 桌面壳：窗口是 Host 自己的 web 应用。安装包自带 Node ${identity.nodeRuntime}、DSH ${identity.dsh} 与 pnpm，装完直接可用；已装过其他运行时的用户可在「界面 → Runtime」里切换。
 
@@ -98,7 +112,7 @@ ${patchNotes}
 ## 本版包含
 
 - 应用与 DSH 运行时同包安装；运行时仍按独立 bundle 维护，可在菜单里替换或删除。
-${haveRuntimeAsset ? `- 同一份运行时以 \`${runtimeAsset}\` 独立发布，并附 \`runtime-catalog.json\`：菜单「检查在线版本」可直接发现并安装本版运行时。\n` : ''}
+${haveRuntimeAsset ? `- 同一份运行时以 \`${runtimeAsset}\` 独立发布，并附 \`runtime-catalog.json\`：菜单「检查在线版本」可直接发现并安装本版运行时。` : ''}
 - 窗口托管 Host 的 web 应用：会话、模型、插件、审批、设置都在界面里。
 - 启动失败、超时与 Host 退出显示错误页；首次启动失败会提示以安全模式重启。
 - 日志写入 \`logs/shell.log\`。
