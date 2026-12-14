@@ -203,7 +203,7 @@ build_arch() { # rootfs parch ver_arch outfile
   rm -rf "$work"
 }
 
-for arch in amd64 loong64; do
+for arch in ${ARCHES:-amd64 loong64}; do
   case "$arch" in
     amd64) pkg_arch=x86_64 ;;
     *) pkg_arch=loong64 ;;
