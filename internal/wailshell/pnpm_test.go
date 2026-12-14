@@ -106,3 +106,27 @@ func TestWritePnpmShim(t *testing.T) {
 		t.Errorf("relative node should fall back to PATH:\n%s", body)
 	}
 }
+
+// A package that ships no pnpm must not leave the previous install's shim on
+// PATH: that script names a Node binary and a pnpm entry which no longer
+// exist, so every plugin command would fail instead of reaching the system
+// pnpm.
+func TestDropPnpmShimRemovesStaleExecutable(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := writePnpmShim(dir, filepath.Join(dir, "node"), filepath.Join(dir, "pnpm.cjs")); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, pnpmShimName())
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("shim not written: %v", err)
+	}
+	dropPnpmShimAt(dir)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("shim still present after drop: %v", err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("shim directory should stay: %v", err)
+	}
+	// Dropping again is a no-op.
+	dropPnpmShimAt(dir)
+}

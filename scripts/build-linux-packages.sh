@@ -30,7 +30,35 @@ DEB_DEPS='libgtk-4-1, libwebkitgtk-6.0-4 | libwebkit2gtk-6.0-4, libsoup-3.0-0'
 ARCH_DEP_BLOCK=$'depend = gtk4\ndepend = webkitgtk-6.0\ndepend = libsoup3\n'
 ZERO_SHA256=0000000000000000000000000000000000000000000000000000000000000000
 
+# The shell puts a shim for a pnpm shipped beside the binary at the front of
+# the Host PATH, so plugin installs do not need a system pnpm. The payload may
+# already carry it; otherwise the pinned version is fetched from the registry
+# and staged into every package below.
+PNPM_VERSION=${PNPM_VERSION:-10.33.0}
+PNPM_STAGE_CACHE=${PNPM_STAGE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/dsh-mygo-packaging/pnpm-$PNPM_VERSION}
+
 copytree() { mkdir -p "$2"; cp -r "$1"/. "$2"/; }
+
+# stage_pnpm copies a complete pnpm package into <dst>, downloading the pinned
+# version once into the cache when neither the payload nor the cache has it.
+stage_pnpm() { # dst
+  local dst="$1"
+  if [ ! -f "$PNPM_STAGE_CACHE/bin/pnpm.cjs" ]; then
+    mkdir -p "$PNPM_STAGE_CACHE"
+    local tgz
+    tgz=$(mktemp)
+    echo "== staging pnpm $PNPM_VERSION from the registry" >&2
+    curl -fsSL --retry 3 -o "$tgz" \
+      "https://registry.npmjs.org/pnpm/-/pnpm-$PNPM_VERSION.tgz" \
+      || { echo "cannot download pnpm $PNPM_VERSION" >&2; rm -f "$tgz"; exit 1; }
+    tar xzf "$tgz" -C "$PNPM_STAGE_CACHE" --strip-components=1 \
+      --no-same-owner --no-same-permissions
+    rm -f "$tgz"
+    [ -f "$PNPM_STAGE_CACHE/bin/pnpm.cjs" ] \
+      || { echo "pnpm $PNPM_VERSION has no bin/pnpm.cjs" >&2; exit 1; }
+  fi
+  copytree "$PNPM_STAGE_CACHE" "$dst"
+}
 
 # scale_icon writes a square copy of the source picture at the given size.
 # The icon theme serves each size from its own directory, and a launcher asks
@@ -228,6 +256,13 @@ for arch in ${ARCHES:-amd64 loong64}; do
   copytree "$work/payload/runtime" "$rootfs/opt/dsh-mygo/runtime"
   install -m0644 "$work/payload/icon.png"       "$rootfs/opt/dsh-mygo/icon.png"
   install -m0644 "$work/payload/menu-icon.png"  "$rootfs/opt/dsh-mygo/menu-icon.png"
+  # pnpm sits beside the binary, where the shell looks for pnpm/bin/pnpm.cjs
+  # before putting its shim on the Host PATH.
+  if [ -f "$work/payload/pnpm/bin/pnpm.cjs" ]; then
+    copytree "$work/payload/pnpm" "$rootfs/opt/dsh-mygo/pnpm"
+  else
+    stage_pnpm "$rootfs/opt/dsh-mygo/pnpm"
+  fi
 
   # The desktop entry the shell writes StartupWMClass for, but the mygo
   # release this build uses does not: an X11 session then cannot group the

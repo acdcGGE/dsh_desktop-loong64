@@ -37,6 +37,11 @@ func useBundledPnpm(launch host.Config) host.Config {
 	}
 	entry := filepath.Join(filepath.Dir(exe), pnpmEntry)
 	if _, err := os.Stat(entry); err != nil {
+		// A package that ships no pnpm leaves the Host on the system one. Drop
+		// the shim an earlier install wrote: it names the Node binary and the
+		// pnpm entry of that install, so keeping it would shadow a working
+		// system pnpm with a script that fails on every run.
+		dropPnpmShim()
 		return launch
 	}
 	cache, err := os.UserCacheDir()
@@ -49,6 +54,22 @@ func useBundledPnpm(launch host.Config) host.Config {
 		return launch
 	}
 	return withPathPrefix(launch, shim)
+}
+
+// dropPnpmShim removes the shim directory's executable, if any. The directory
+// itself stays so the next install can reuse it.
+func dropPnpmShim() {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return
+	}
+	dropPnpmShimAt(filepath.Join(cache, "dsh-mygo", "pnpm-bin"))
+}
+
+// dropPnpmShimAt is dropPnpmShim without the cache lookup, so a test can name
+// the directory.
+func dropPnpmShimAt(dir string) {
+	_ = os.Remove(filepath.Join(dir, pnpmShimName()))
 }
 
 // writePnpmShim writes <dir>/pnpm (or <dir>/pnpm.cmd on Windows) and returns
