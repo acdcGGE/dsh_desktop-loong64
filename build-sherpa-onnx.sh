@@ -89,10 +89,11 @@ cp -f "$ADB/build/sherpa-onnx.node" "$DST/"
 cp -f "$SRC/install/lib/libsherpa-onnx-c-api.so" "$DST/"
 cp -f "$SRC/install/lib/libonnxruntime.so.$EXPECT" "$DST/"
 cp -f "$SRC/install/lib/libonnxruntime_providers_shared.so" "$DST/" 2>/dev/null || true
-# 打包校验不接受符号链接：只保留带完整版本号的真实文件（NEEDED 为 .so.1.21，故补一份同内容文件）
+# 打包校验不接受符号链接: 只保留一个真实文件, 文件名直接用 ELF 里 NEEDED 的 soname
+# (libonnxruntime.so.1.21), 不再额外复制一份 16MB 的同内容文件
 BASE="${EXPECT%.*}"
-if [[ "$BASE" != "$EXPECT" && ! -e "$DST/libonnxruntime.so.$BASE" ]]; then
-  cp -f "$DST/libonnxruntime.so.$EXPECT" "$DST/libonnxruntime.so.$BASE"
+if [[ "$BASE" != "$EXPECT" ]]; then
+  mv -f "$DST/libonnxruntime.so.$EXPECT" "$DST/libonnxruntime.so.$BASE"
 fi
 echo "==> 完成: $DST ($(du -sh "$DST" | cut -f1))"
 ls -l "$DST"

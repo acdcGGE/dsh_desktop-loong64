@@ -26,7 +26,7 @@
 #   4. update-runtime-lock.sh     (锁里写入 linux-loong64 目标, 决定 TS 类型)
 #   5. build-node-addon.sh        (重建 loong64 原生平台包)
 #   6. pnpm install               (新 tag 的依赖可能变化)
-#   6b. install-loong64-bindings.sh (补齐上游未声明的 loong64 原生绑定; 必须在 install 之后)
+#   6b. install-loong64-bindings.py (补齐上游未声明的 loong64 原生绑定; 必须在 install 之后)
 #   7. pnpm run build:lib
 #   8. pnpm run build:desktop
 #   9. 重新运行 package-desktop.sh (打包 electron 目录)
@@ -144,7 +144,7 @@ if [[ "$APPLY" == 0 ]]; then
   4. "$HERE/update-runtime-lock.sh" "$LOCAL_DIR"
   5. "$HERE/build-node-addon.sh" "$LOCAL_DIR"
   6. (cd "$LOCAL_DIR" && pnpm install)
-  6b. python3 "$HERE/install-loong64-bindings.sh"
+  6b. python3 "$HERE/install-loong64-bindings.py"
   7. (cd "$LOCAL_DIR" && pnpm run build:lib)
   8. (cd "$LOCAL_DIR" && pnpm run build:desktop)
   9. "$HERE/package-desktop.sh"
@@ -302,8 +302,8 @@ echo "==> [6/11] pnpm install"
 
 # 上游 optionalDependencies 从不声明 loong64; 不补绑定会在 build:lib 报
 # "Cannot find native binding" (rc.1 构建时的实际故障)。必须与 build.sh 同序。
-echo "==> [6b/11] install-loong64-bindings.sh"
-python3 "$HERE/install-loong64-bindings.sh" || { echo "install-loong64-bindings 失败"; exit 1; }
+echo "==> [6b/11] install-loong64-bindings.py"
+python3 "$HERE/install-loong64-bindings.py" || { echo "install-loong64-bindings 失败"; exit 1; }
 fi
 
 echo "==> [7/11] pnpm run build:lib"

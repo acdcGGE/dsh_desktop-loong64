@@ -8,7 +8,7 @@
 #   3) 同级 electron-loong64/electron-43.7.7/ : darkyzhou/electron-loong64 v43.7.7 解压目录
 #   4) dsh 已应用适配补丁 (本脚本会自动调用 apply-adaption.sh, 幂等)
 #
-# 关键顺序: pnpm install 必须在 install-loong64-bindings.sh 之前,
+# 关键顺序: pnpm install 必须在 install-loong64-bindings.py 之前,
 #           否则 install 会把手动放入的 loong64 原生绑定剪除。
 # =============================================================================
 set -euo pipefail
@@ -70,7 +70,7 @@ cd "$DSH"
 pnpm install --no-frozen-lockfile
 
 # 5) 补齐 loong64 原生绑定 (必须在 pnpm install 之后!)
-python3 "$HERE/install-loong64-bindings.sh"
+python3 "$HERE/install-loong64-bindings.py"
 
 # 5b) node-pty 无 loong64 预编译, 用工具链 node 源码编译 pty.node
 "$HERE/build-node-pty.sh"

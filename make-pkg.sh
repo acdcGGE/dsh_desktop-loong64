@@ -207,6 +207,9 @@ post_remove() {
 }
 EOF
 
+# .PKGINFO / .INSTALL 在上面的 chmod -R 之后生成, 单独收敛为 644 (与 Arch 惯例一致)
+chmod 0644 "$STAGE/.PKGINFO" "$STAGE/.INSTALL" 2>/dev/null || true
+
 # ---------------------------------------------------------------- 打包
 # .PKGINFO 必须是第一个成员, .INSTALL 次之
 ENTRIES=(.PKGINFO .INSTALL)

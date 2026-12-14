@@ -59,11 +59,18 @@ def needed_sonames(so):
 
 
 def locate_soname(soname):
-    """用 ldconfig -p 把 SONAME 解析为磁盘路径。"""
+    """用 ldconfig -p 把 SONAME 解析为磁盘路径。
+
+    按行首第一个 token 精确匹配: 原先的 `soname in line` 子串判断会让
+    libz.so.1 命中 libz.so.1.2.13 之类的行, 结果虽常相同但不可靠。
+    """
     out = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
     for line in out.splitlines():
-        if soname in line and "=>" in line:
-            return line.split("=>")[-1].strip()
+        if "=>" not in line:
+            continue
+        head = line.split("=>", 1)[0].split()
+        if head and head[0] == soname:
+            return line.split("=>", 1)[1].strip()
     return None
 
 
