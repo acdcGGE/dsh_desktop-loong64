@@ -74,6 +74,7 @@ python3 prime-runtime-cache.py       # 预填 runtime 下载缓存，避免构�
 - `symlink python3.12 -> python3` EEXIST — Electron dist 混入旧应用的 `resources/runtime`，换用干净的 Electron 运行时目录。
 - `ImportError: libxxx.so.N` — 缺系统原生库，见 `MISSING-RUNTIME-LIBS.md`。
 - `ELECTRON_RUN_AS_NODE=1`（部分沙箱会置位）— 启动器已 `unset`。
+- `pnpm` 报 `@vscode/ripgrep-linux-loong64` 缺失 — 该包无此平台构建，`apply-adaption.sh` 会从系统 `/usr/bin/rg` 生成 `shims/`（不入库，需先 `apt install ripgrep`）。
 
 未签名构建（`DSH_DESKTOP_UNSIGNED=1`），适合本地/内部分发。
 
