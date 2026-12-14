@@ -5,10 +5,10 @@ import "os"
 // The desktop shell is a GTK 4 window that hosts the Host's web application.
 // Its resident set is dominated by three things that can each be capped:
 //
-//   - The GTK renderer is deliberately left at the platform default. Forcing
-//     GSK_RENDERER=cairo avoids mapping the GL driver's code, but WebKitGTK
-//     6.0 then renders a blank window on LoongArch desktops, so that saving is
-//     not worth a broken UI. Callers can still select a renderer explicitly.
+//   - GTK's default renderer (ngl) cannot get a DRIscreen on LoongArch
+//     machines without /dev/dri access, and Cairo makes WebKitGTK 6.0 paint a
+//     blank page. The GL renderer works on both, so it is pinned here; an
+//     explicit GSK_RENDERER from the caller still wins.
 //   - The web process sizes its JavaScript heap from physical memory and keeps
 //     pages the page no longer needs, so a long session keeps growing.
 //   - glibc keeps freed blocks in its arenas instead of returning them to the
@@ -19,6 +19,7 @@ import "os"
 // always wins, so a user can raise a limit or pick a renderer.
 const (
 	defaultJSCHeap          = "67108864"
+	defaultGSKRenderer      = "gl"
 	defaultMallocMMapLimit  = "131072"
 	defaultMallocTrimLimit  = "131072"
 	defaultMallocTopPadding = "0"
@@ -31,6 +32,7 @@ var processMemoryDefaults = []struct {
 	value string
 }{
 	{"JSC_gcMaxHeapSize", defaultJSCHeap},
+	{"GSK_RENDERER", defaultGSKRenderer},
 	{"MALLOC_MMAP_THRESHOLD_", defaultMallocMMapLimit},
 	{"MALLOC_TRIM_THRESHOLD_", defaultMallocTrimLimit},
 	{"MALLOC_TOP_PAD_", defaultMallocTopPadding},
