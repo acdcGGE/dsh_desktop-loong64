@@ -152,10 +152,14 @@ else:
     HIT.append('targets 已存在')
 
 # 12) builderArch 为空时不传旗标
-rep(PT,
-    "    target.builderArch,",
-    "    ...(target.builderArch === '' ? [] : [target.builderArch]),  // loong64-adaption3[builder-arch-arg]",
-    'builder-arch-arg')
+# 上游 0.3 已自带空 builderArch 处理, 只在缺失时补
+if "builderArch === ''" in read(PT):
+    HIT.append('builder-arch-arg 上游已支持 (空旗标跳过)')
+else:
+    rep(PT,
+        "    target.builderArch,",
+        "    ...(target.builderArch === '' ? [] : [target.builderArch]),  // loong64-adaption3[builder-arch-arg]",
+        'builder-arch-arg')
 
 # 13) prepare-runtime: loong64 复用外部 Electron 发行版
 s = read(PR)

@@ -59,6 +59,8 @@ python3 prime-runtime-cache.py       # 预填 runtime 下载缓存，避免构�
 | `prime-runtime-cache.py` | 预填 SHA-256 下载缓存（本地产物 + 通用 wheel）；`--offline` 仅本地 |
 | `sync-upstream.sh` | 跟踪上游、预检补丁、构建打包；`--from N` 断点续跑（1–7） |
 | `check-upstream.sh` | 按语义化版本检查上游更新（`--quiet` / `--json` / `--sync`） |
+| `apply-adaption-extra.sh` | 结构性补充补丁（prepare-dsh 注入点、发布链 target、pnpm 补丁版本） |
+| `build-node-pty.sh` | 用工具链 node 源码编译 node-pty 的 loong64 `pty.node` |
 
 顺序陷阱：`pnpm install` 会剪除手动补入的 loong64 绑定，故 `install-loong64-bindings.sh` 必须在每次 install 之后。`DSH_DESKTOP_ELECTRON_DIST` 必须指向**干净的 Electron 运行时目录**（只含二进制 / `.pak` / `.so` / `locales` / `default_app.asar`）；若混入旧应用的 `app.asar` / `resources/runtime`，打包会报 `python3` 符号链接 `EEXIST`。
 
@@ -96,8 +98,34 @@ python3 prime-runtime-cache.py       # 预填 runtime 下载缓存，避免构�
 - `sherpa-onnx` 语言模型（ASR/TTS/VAD）体积大，不随包分发，需自行下载放置。
 
 
+## 补充补丁
+
+`apply-adaption.sh`（类型/目标登记）与 `apply-adaption-0.3.sh`（0.3.x 增量）无法覆盖的部分，
+放在 `patches/dsh-0.3.0-rc.1-loong64-extra.patch`，由 `apply-adaption-extra.sh` 应用（`git apply`，已应用自动跳过）：
+
+| 文件 | 作用 |
+| --- | --- |
+| `apps/desktop/scripts/prepare-dsh.ts` | loong64 注入 `pty.node` / WASM Office 引擎 / sherpa-onnx，runtime 依赖条件写入 |
+| `apps/desktop/scripts/desktop-build-paths.mjs` | `linux-<arch>-unpacked` 产物目录自适应 |
+| `apps/desktop/scripts/smoke-runtime.ts` | `DSH_SKIP_OFFICE_SMOKE` 开关 |
+| `scripts/libreoffice-packages.mjs` | loong64 无原生引擎时短路，不打包 Office 运行时 |
+| `apps/desktop/scripts/package-target.ts` | loong64 构建主机不要求 x86_64 |
+| `apps/desktop-publisher/*`、`retain-desktop-ci.ts` | 发布/回滚/摘要的 target 联合类型与 AppImage 命名 |
+| `runtime-patch-policy.ts`、`pnpm-workspace.yaml` | `node-addon-native-custom-loader` 0.1.10 |
+| `python/sdk-runtime/platforms.json` | `linux-loong64` 运行时标签 |
+
+上游换 tag 后补丁会失配，重新生成：
+
+```bash
+cd ../dsh && git checkout <tag> && git clean -fd
+bash ../dsh_desktop-loong64/apply-adaption.sh ../dsh
+bash ../dsh_desktop-loong64/apply-adaption-0.3.sh ../dsh
+# 手工改完后
+git diff -- <files> > ../dsh_desktop-loong64/patches/dsh-<tag>-loong64-extra.patch
+```
+
 ## 已验证
 
-上游 `dsh-v0.2.2-rc.5`（`9c2670d3bce5`）· Electron 43.7.7 · Node 24.14.0 + pnpm 11.28.5 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg 全流程 EXIT=0。历史记录见 `BUILD-RECORD.md`。
+上游 `dsh-v0.3.0-rc.1`（`d199e6fa`）· Electron 43.7.7 · Node 24.14.0 + pnpm 11.28.5 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg 全流程 EXIT=0。历史记录见 `BUILD-RECORD.md`。
 
 参考：[上游](https://github.com/deepseek-ai/deepseek-harness) · [loong64 Electron](https://github.com/darkyzhou/electron-loong64) · [龙芯 npm 镜像](https://registry.loongnix.cn:5873) · [loong64 Node](https://unofficial-builds.nodejs.org)

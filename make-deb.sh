@@ -54,9 +54,11 @@ fi
 [[ -n "$DSH" && -d "$DSH" ]] || { echo "错误: 找不到 unpacked 产物目录 (先运行 package-desktop.sh)" >&2; exit 1; }
 
 VERSION="$(python3 -c "import json;print(json.load(open('$SRC_TREE/apps/desktop/package.json'))['version'])")"
-# Debian 版本规范: upstream 版本里不能出现 '-', 用 '~' 表示预发布(排序低于正式版)
-# 注意 '~' 必须经变量引入, 直接写进 ${VAR//x/~} 会被 shell 做 tilde 展开
-TILDE='.'  # loong64-adaption5: 与 GitHub 资产命名规范化保持一致('~' 会被改成 '.')
+# Debian 版本规范: upstream 版本里不能出现 '-'
+# 这里用 '.' 而不是 Debian 惯用的 '~': GitHub 上传资产时会把文件名里的 '~' 规范成 '.',
+# 用 '~' 会让本地文件名与 Release 资产名、SHA256SUMS 校验行不一致。
+# 代价: 0.3.0.rc.1 在 dpkg 里会排在 0.3.0 之后 (丢失预发布排序), 仅本地分发可接受。
+TILDE='.'
 DEB_VER="${VERSION//-/$TILDE}-${DEB_REVISION}"
 PKG="deepseek-harness_${DEB_VER}_${ARCH}.deb"
 ICON_SRC="$SRC_TREE/apps/desktop/resources/icon.png"

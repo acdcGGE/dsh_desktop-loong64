@@ -17,8 +17,19 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 源码树探测: 与 make-deb.sh / make-pkg.sh 保持一致 (DSH_SRC_TREE 优先)
+detect_src_tree() {
+  if [[ -n "${DSH_SRC_TREE:-}" ]]; then echo "$DSH_SRC_TREE"; return; fi
+  local base suffix
+  base="$(basename "$HERE")"
+  suffix="${base#dsh_desktop-loong64}"; suffix="${suffix#-}"
+  if [[ -n "$suffix" && -d "$HERE/../dsh-$suffix" ]]; then echo "$HERE/../dsh-$suffix"; return; fi
+  if [[ -d "$HERE/../dsh" ]]; then echo "$HERE/../dsh"; return; fi
+  echo "$HERE/../dsh"
+}
+SRC_TREE="$(detect_src_tree)"
 DSH="${1:-}"
-TARGETS="$HERE/../dsh/apps/desktop/.desktop-build/targets/linux-loong64"
+TARGETS="$SRC_TREE/apps/desktop/.desktop-build/targets/linux-loong64"
 OUT="$HERE/dist"
 ARCH=loong64
 
@@ -34,9 +45,9 @@ if [[ -z "$DSH" ]]; then
 fi
 [[ -n "$DSH" && -d "$DSH" ]] || { echo "错误: 找不到 unpacked 产物目录 (先运行 package:dir)" >&2; exit 1; }
 
-VERSION="$(python3 -c "import json;print(json.load(open('$HERE/../dsh/apps/desktop/package.json'))['version'])")"
+VERSION="$(python3 -c "import json;print(json.load(open('$SRC_TREE/apps/desktop/package.json'))['version'])")"
 NAME="deepseek-harness-${VERSION}-linux-${ARCH}"
-ICON_SRC="$HERE/../dsh/apps/desktop/resources/icon.png"
+ICON_SRC="$SRC_TREE/apps/desktop/resources/icon.png"
 
 echo "==> 产物目录: $DSH"
 echo "==> 版本:     $VERSION"

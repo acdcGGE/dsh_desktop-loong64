@@ -14,12 +14,13 @@ if [[ -f "$DST/prebuilds.json" ]]; then
   exit 0
 fi
 
-URL="$REG/${PKG/\//%2F}/-/${PKG##*/}-${VER}.tgz"
+PKG_ENC="${PKG/@/%40}"
+URL="$REG/${PKG_ENC/\//%2F}/-/${PKG##*/}-${VER}.tgz"
 echo "==> 下载 $URL"
 if ! curl -fsSL --retry 3 --max-time 900 -o "$TMP/p.tgz" "$URL"; then
   echo "==> 回退 npmjs"
   curl -fsSL --retry 3 --max-time 900 -o "$TMP/p.tgz" \
-    "https://registry.npmjs.org/${PKG/\//%2F}/-/${PKG##*/}-${VER}.tgz"
+    "https://registry.npmjs.org/${PKG_ENC/\//%2F}/-/${PKG##*/}-${VER}.tgz"
 fi
 tar -xzf "$TMP/p.tgz" -C "$TMP"
 rm -rf "$DST"; mkdir -p "$(dirname "$DST")"

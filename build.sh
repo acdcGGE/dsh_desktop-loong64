@@ -46,7 +46,18 @@ echo "==> Node 头文件源: $NODEJS_ORG_MIRROR"
 # 1) loong64 适配补丁 (幂等)
 "$HERE/apply-adaption.sh"
 # 1b) 0.3.x 增量适配 (linux-loong64 目标)
-[[ -x "$HERE/apply-adaption-0.3.sh" ]] && "$HERE/apply-adaption-0.3.sh" "$DSH" || true
+if [[ -x "$HERE/apply-adaption-0.3.sh" ]]; then
+  "$HERE/apply-adaption-0.3.sh" "$DSH"
+fi
+# 1c) 结构性补充适配 (prepare-dsh 注入点 / 发布链 target / pnpm 补丁版本)
+"$HERE/apply-adaption-extra.sh" "$DSH"
+
+# 1d) 原生依赖产物: Office WASM 引擎 + sherpa-onnx (已存在则脚本内部跳过)
+#     设 DSH_SKIP_NATIVE_ASSETS=1 可跳过 (产物不全时打包出的 runtime 会缺 Office/语音能力)
+if [[ "${DSH_SKIP_NATIVE_ASSETS:-0}" != 1 ]]; then
+  "$HERE/fetch-office-wasm.sh"
+  "$HERE/build-sherpa-onnx.sh"
+fi
 
 # 2) 原生系统包骨架 + 编译 (landlock-run / system.node)
 "$HERE/build-node-addon.sh"
@@ -60,6 +71,9 @@ pnpm install --no-frozen-lockfile
 
 # 5) 补齐 loong64 原生绑定 (必须在 pnpm install 之后!)
 python3 "$HERE/install-loong64-bindings.sh"
+
+# 5b) node-pty 无 loong64 预编译, 用工具链 node 源码编译 pty.node
+"$HERE/build-node-pty.sh"
 
 # 6) 编译
 pnpm run build:lib
