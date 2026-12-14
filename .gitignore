@@ -28,3 +28,6 @@ __pycache__/
 
 # ===== WorkBuddy 会话数据（本地, 不入库）=====
 /.workbuddy/
+
+# 由 apply-adaption.sh / 构建过程生成，不入库
+/shims/
