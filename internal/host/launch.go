@@ -125,7 +125,7 @@ func bundledLaunch(resourcesDir, profile, cwd string, environment []string) (Con
 			Command: node,
 			Args:    []string{hostEntry, profile},
 			Dir:     cwd,
-			Env:     prependPath(environment, filepath.Dir(node)),
+			Env:     withRuntimeLibraries(prependPath(environment, filepath.Dir(node)), runtimeDir),
 		}, true, nil
 	}
 	dshEntry := filepath.Join(runtimeDir, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js")
@@ -141,7 +141,7 @@ func bundledLaunch(resourcesDir, profile, cwd string, environment []string) (Con
 			Command: node,
 			Args:    []string{dshEntry, "--profile", profile},
 			Dir:     cwd,
-			Env:     prependPath(environment, filepath.Dir(node)),
+			Env:     withRuntimeLibraries(prependPath(environment, filepath.Dir(node)), runtimeDir),
 		}, true, nil
 	}
 	return Config{}, false, nil
@@ -200,7 +200,7 @@ func RuntimeLaunch(options RuntimeLaunchOptions) (Config, error) {
 		Command: node,
 		Args:    []string{entry, options.Profile},
 		Dir:     options.CWD,
-		Env:     prependPath(environment, filepath.Dir(node)),
+		Env:     withRuntimeLibraries(prependPath(environment, filepath.Dir(node)), runtimeDir),
 	}, nil
 }
 

@@ -136,21 +136,31 @@ fi
 prune_pkg @vscode/ripgrep-linux-x64 "ripgrep shim is loong64"
 
 echo "== node-pty"
-# node-pty ships its native binding inside its own prebuilds/ directory and
-# loads prebuilds/<platform>-<arch>/pty.node. The @lydell fork is the same
-# binding published per platform, so its loong64 build drops straight in; the
-# prebuilds of the other platforms are dead weight in a loong64 runtime.
+# The @lydell loong64 prebuild links against GLIBC_2.42, which is newer than
+# Deepin 25 (2.38) and many other loong64 distributions ship, so it fails to
+# load there. shims/node-pty-linux-loong64/pty.node is compiled natively on a
+# glibc-2.38 loong64 host and only needs 2.36; use it in preference to the npm
+# prebuild. Fall back to the npm package when the shim is unavailable.
 PTY_PRE="$NM/node-pty/prebuilds/linux-loong64/pty.node"
-if [ -f "$PTY_PRE" ]; then
+PTY_SHIM="$HERE/shims/node-pty-linux-loong64/pty.node"
+mkdir -p "$NM/node-pty/prebuilds/linux-loong64"
+if [ -f "$PTY_SHIM" ]; then
+  if ! cmp -s "$PTY_SHIM" "$PTY_PRE"; then
+    cp "$PTY_SHIM" "$PTY_PRE"
+    echo "  + prebuilds/linux-loong64/pty.node (native shim, glibc 2.36)"
+  else
+    echo "  = prebuilds/linux-loong64/pty.node (native shim already in place)"
+  fi
+  chmod 0755 "$PTY_PRE"
+elif [ -f "$PTY_PRE" ]; then
   echo "  = prebuilds/linux-loong64/pty.node already present"
 else
   pty_tmp=$(mktemp -d)
   fetch_pkg @lydell/node-pty-linux-loong64 1.2.0-beta.15 "$pty_tmp/pkg"
-  mkdir -p "$NM/node-pty/prebuilds/linux-loong64"
   cp "$pty_tmp/pkg/prebuilds/linux-loong64/pty.node" "$PTY_PRE"
   chmod 0755 "$PTY_PRE"
   rm -rf "$pty_tmp"
-  echo "  + prebuilds/linux-loong64/pty.node"
+  echo "  + prebuilds/linux-loong64/pty.node (npm prebuild)"
 fi
 for other in "$NM"/node-pty/prebuilds/*; do
   [ -d "$other" ] || continue
@@ -205,6 +215,25 @@ else
   echo "  ! no LOONGARCH_SYSROOT; speech stays unavailable"
 fi
 prune_pkg sherpa-onnx-linux-x64 "replaced by loong64 native package"
+
+echo "== libstdc++"
+# The cross toolchain (GCC 16) and the Loongnix platform packages are built
+# against a newer libstdc++ than most loong64 desktops ship: sharp and the
+# sherpa addon need CXXABI_1.3.15 while Deepin 25 only has 1.3.14. Carry the
+# toolchain's library inside the bundle; the Go host prepends runtime/lib to
+# LD_LIBRARY_PATH before starting Node, so every addon inherits it. A system
+# library without these symbols is left untouched on other architectures.
+LIBDIR="$RUNTIME/lib"
+STDCPP_DST="$LIBDIR/libstdc++.so.6"
+if [ -f "$STDCPP_DST" ]; then
+  echo "  = libstdc++.so.6 already present"
+elif [ -n "${LOONGARCH_SYSROOT:-}" ] && [ -f "$LOONGARCH_SYSROOT/usr/lib/libstdc++.so.6" ]; then
+  mkdir -p "$LIBDIR"
+  cp "$LOONGARCH_SYSROOT/usr/lib/libstdc++.so.6" "$STDCPP_DST"
+  echo "  + libstdc++.so.6 ($(du -h "$STDCPP_DST" | cut -f1), from sysroot)"
+else
+  echo "  ! no libstdc++ source; newer native addons may fail to load" >&2
+fi
 
 echo "== check"
 # A plain file instead of a process substitution: the sandbox here has no

@@ -141,6 +141,11 @@ export PKG_CONFIG_ALLOW_CROSS=1
 go build -tags gtk3 -trimpath -ldflags "-s -w" -o build/linux-loong64/dsh-mygo .
 ```
 
+loong64 的 runtime 原生包由 `scripts/patch-loong64-runtime.sh` 装配（幂等）：从 Loongnix 源换上同版本 `-loong64` 平台包，用交叉工具链编 sherpa-onnx，ripgrep/pty 用 `shims/` 里的真 loong64 二进制，Office 用 WASM 引擎。两点兼容性处理：
+
+- `shims/node-pty-linux-loong64/pty.node` 在 glibc 2.38 主机上编译（只需 2.36），不用 npm 上要求 2.42 的预编译包。
+- `runtime/lib/libstdc++.so.6` 来自工具链，补齐 CXXABI 1.3.15；host 启动时把它加到 `LD_LIBRARY_PATH`（保留用户原值），sharp/sherpa 才能加载。
+
 ## 签名
 
 首次构建会在 `.signing/` 生成自签名证书（已忽略）；需要 OpenSSL 与 Windows SDK 的 `signtool.exe`。
