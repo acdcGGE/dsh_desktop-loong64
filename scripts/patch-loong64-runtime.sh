@@ -188,10 +188,23 @@ for other in "$NM"/@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/*; do
 done
 
 echo "== speech"
-# sherpa-onnx publishes no loong64 native package, and building one needs an
-# onnxruntime for this architecture. The JS shell stays; its native addon does
-# not exist, so speech features stay unavailable instead of loading x64 code.
-prune_pkg sherpa-onnx-linux-x64 "no loong64 native package"
+# sherpa-onnx publishes no loong64 native package. The JS shell resolves the
+# addon by directory name, so a locally built sherpa-onnx-linux-loong64 with
+# the loong64 onnxruntime bundled is all it needs. Building it requires a
+# loongarch64 sysroot; without one the x64 package is simply set aside.
+SPEECH_PKG="$NM/sherpa-onnx-linux-loong64"
+if [ -f "$SPEECH_PKG/sherpa-onnx.node" ] && [ -f "$SPEECH_PKG/package.json" ]; then
+  echo "  = sherpa-onnx-linux-loong64 already present"
+elif [ -n "${LOONGARCH_SYSROOT:-}" ]; then
+  "$HERE/scripts/build-sherpa-onnx-loong64.sh" "$CACHE/sherpa-onnx-linux-loong64"
+  rm -rf "$SPEECH_PKG"
+  mkdir -p "$(dirname "$SPEECH_PKG")"
+  cp -r "$CACHE/sherpa-onnx-linux-loong64" "$SPEECH_PKG"
+  echo "  + sherpa-onnx-linux-loong64 ($(du -sh "$SPEECH_PKG" | cut -f1))"
+else
+  echo "  ! no LOONGARCH_SYSROOT; speech stays unavailable"
+fi
+prune_pkg sherpa-onnx-linux-x64 "replaced by loong64 native package"
 
 echo "== check"
 # A plain file instead of a process substitution: the sandbox here has no
