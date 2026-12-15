@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
-# apply-adaption-extra.sh —— dsh-v0.3.0-rc.1 的 loong64 补充适配 (结构补丁)
+# apply-adaption-extra.sh —— dsh-v0.3.0-rc.1/rc.2 的 loong64 补充适配 (结构补丁)
 #
 # apply-adaption.sh / apply-adaption-0.3.sh 只覆盖"把 linux-x64 扩成 linux-loong64"
 # 的类型与目标登记; 本脚本补上余下必须手改的结构性差异:
 #
-#   patches/dsh-0.3.0-rc.1-loong64-extra.patch
+#   patches/dsh-0.3.0-rc.2-loong64-extra.patch
 #     - prepare-dsh.ts        loong64 注入 pty.node / WASM Office 引擎 / sherpa-onnx,
 #                             runtime package.json 条件加入依赖, 跳过原生 Office 引擎校验
 #     - desktop-build-paths.mjs  electron-builder 产物目录 linux-<arch>-unpacked 自适应
@@ -26,7 +26,9 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${1:-$(cd "$HERE/.." && pwd)/dsh}"
-PATCHFILE="$HERE/patches/dsh-0.3.0-rc.1-loong64-extra.patch"
+# 优先按当前目标 tag 取补丁；rc.1 文件保留作为旧版回退。
+PATCHFILE="$HERE/patches/dsh-0.3.0-rc.2-loong64-extra.patch"
+[[ -f "$PATCHFILE" ]] || PATCHFILE="$HERE/patches/dsh-0.3.0-rc.1-loong64-extra.patch"
 
 [[ -f "$REPO/package.json" ]] || { echo "错误: $REPO 不是 dsh 仓库根目录" >&2; exit 1; }
 [[ -f "$PATCHFILE" ]] || { echo "错误: 缺少补丁 $PATCHFILE" >&2; exit 1; }

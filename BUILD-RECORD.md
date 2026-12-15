@@ -402,3 +402,50 @@ cd dsh_desktop-loong64-main
 `Architecture: loong64`、`Installed-Size: 1460016`；pkg `zstd -t` 通过；
 unpacked 主程序为 264 MiB LoongArch ELF PIE。`upstream.conf` 已回写
 `LOCAL_VERSION=0.2.2-rc.3` / `LOCAL_COMMIT=38a6a5c965aa`。
+
+---
+
+## 2026-12-15：构建 `dsh-v0.3.0-rc.2`（loong64）
+
+上游 tag `dsh-v0.3.0-rc.2`（commit `3c8592f5417a5cb74e52832ac656260f3a3b58ee`，发布
+2026-12-14 08:36 UTC）。仓库 main 在此前已带 0.3.x 适配与 rc.2 相关的 P33 兼容；
+本次实测基础适配 + 0.3 增量 + 补充补丁均可干净落到 rc.2，无需重生成补丁。
+
+### 与 rc.1 的差异 / 处理
+
+- 上游 rc.2 声明 `engines.node ^24.22.3 || >=26.33.0`，本机构建工具链仍是
+  Node 24.14.0（pnpm 11.28.5），`pnpm install` 与打包只有 engine 警告，`build:lib`
+  / `build:desktop` 均 EXIT=0；运行时用本地 Node 24.21.0 归档
+  （`update-runtime-lock.sh` 的 hardcoded sha `84b10844119d…` 与之匹配）。
+- rc.2 重新组织了 `packages/computer-use/*` 下的 CUA helper 路径，补丁锚点仍有效。
+- `install-loong64-bindings.py` 本次新装 6 个、已存在 6 个、镜像缺失 6 个
+  （`@trycua/cua-driver` / `claude-agent-sdk` / `jscpd` / `reflink` / `oxc-resolver` /
+  `ubjs`），非致命，未影响打包与 Office/CLI 冒烟。
+- `prime-runtime-cache.py` 必须在 `update-runtime-lock.sh` 之后跑（README 顺序已修正）。
+- 4 个 loong64 Python 轮子由已安装 rc.1 runtime 的 `site-packages/**/RECORD`
+  无损重打包得到（版本与 rc.2 锁一致：numpy 2.3.5 / pandas 3.0.1 /
+  Pillow 12.3.0 / lxml 6.1.3），避免再次源码编译；脚本见工作区 `repack-wheels.py`。
+
+### 验证
+
+- `apply-adaption.sh --check`：对干净 rc.2 报 39 项失配（历史补丁清单所致），
+  实际 `apply-adaption.sh` 逐项跳过失配锚点后仍完成，`apply-adaption-0.3.sh`
+  20/20 成功，补充补丁 `git apply --check` 在基础补丁之后退出 0。
+- `check-runtime-libs.py`：78 个 `.so`、16 个外部 SONAME 全部已由 deb Depends 覆盖。
+- `package-desktop.sh`：pty.node / WASM Office / sherpa-onnx 注入成功；
+  Office DOCX/XLSX/PPTX → PDF、转图、重算通过；CLI 离线插件安装/移除通过。
+- `sha256sum -c SHA256SUMS`：5/5 通过；deb `Version: 0.3.0.rc.2-1`、
+  `Architecture: loong64`、`Installed-Size: 1140044`。
+
+### 本次产物
+
+| 文件 | 大小 | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.3.0.rc.2-1_loong64.deb` | 339 MiB | `1b9fb95603ee5950dc3b68030b144bb09492548a1175d79918d2a41817107821` |
+| `deepseek-harness-0.3.0_rc.2-1-loong64.pkg.tar.zst` | 300 MiB | `57cd2301a4f361e005432fffe99dc846fba560a3ded505e94269da7d99a208b9` |
+| `deepseek-harness-0.3.0-rc.2-linux-loong64.tar.gz` | 379 MiB | `15daed1c0458416aefca633ebe54060c22af3d872a6703b2832a5425281b24cc` |
+
+`pkexec dpkg -i`（图形授权）已直接覆盖 rc.1 安装；`dpkg -l` 显示
+`deepseek-harness 0.3.0.rc.2-1 loong64`，运行时 `desktopVersion=0.3.0-rc.2`、
+`node=24.21.0`、`python=3.12.15`。同机 `dsh-mygo` 仍为 0.3.0~rc.1（独立 wails shell，
+本仓库 rc.2 Release 尚未发布）。
