@@ -274,9 +274,13 @@ for arch in ${ARCHES:-amd64 loong64}; do
     printf 'StartupWMClass=dsh-mygo\n' >> "$desktop"
   fi
   # The window carries the GTK application id, which is how a Wayland
-  # session and Cinnamon's own lookup find the entry. Naming the file after
-  # it makes the app resolvable by that id as well.
-  install -m0644 "$desktop" "$rootfs/usr/share/applications/${APP_ID}.desktop"
+  # session and Cinnamon's own lookup find the entry. Name the file after
+  # it as well, but hide that copy from menus: otherwise every launcher
+  # lists dsh-mygo twice.
+  hidden_desktop="$work/${APP_ID}.desktop"
+  cp "$desktop" "$hidden_desktop"
+  printf 'NoDisplay=true\n' >> "$hidden_desktop"
+  install -m0644 "$hidden_desktop" "$rootfs/usr/share/applications/${APP_ID}.desktop"
   install -m0644 "$desktop" "$rootfs/usr/share/applications/dsh-mygo.desktop"
 
   # The icon theme serves each size from its own directory, and a panel asks
