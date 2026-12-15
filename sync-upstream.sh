@@ -19,19 +19,26 @@
 #   缺失时自动调用 setup-toolchain.sh 组装; 同时设置 loongnix npm 镜像、
 #   node-gyp 头文件镜像与 Electron dist。
 #
-# 执行流程 (--apply):
-#   1. git fetch --tags 上游源码工作树
+# 执行流程 (--apply, 与 build.sh 的构建链保持同步):
+#   1. git fetch --tags + 目标 tag 补丁兼容性只读预检
 #   2. 切换到目标 tag (detached); 工作树脏时先 git stash (可恢复)
 #   3. 重新运行 apply-adaption.sh  (施加 loong64 适配补丁)
+#   3b. apply-adaption-0.3.sh     (0.3.x 增量适配: linux-loong64 目标登记)
+#   3c. apply-adaption-extra.sh   (结构补丁: prepare-dsh 注入点 / 发布链 target 等)
 #   4. update-runtime-lock.sh     (锁里写入 linux-loong64 目标, 决定 TS 类型)
+#   4b. prime-runtime-cache.py    (预填 runtime 下载缓存; 失败不阻断)
+#   4c. fetch-office-wasm.sh / build-sherpa-onnx.sh (原生依赖产物; 已存在则跳过)
 #   5. build-node-addon.sh        (重建 loong64 原生平台包)
-#   6. pnpm install               (新 tag 的依赖可能变化)
+#   6. pnpm install --no-frozen-lockfile (新 tag 的依赖可能变化)
 #   6b. install-loong64-bindings.py (补齐上游未声明的 loong64 原生绑定; 必须在 install 之后)
+#   6c. build-node-pty.sh         (无 loong64 预编译包, 源码编译 pty.node)
 #   7. pnpm run build:lib
 #   8. pnpm run build:desktop
 #   9. 重新运行 package-desktop.sh (打包 electron 目录)
-#  10. 打包: make-deb.sh / make-pkg.sh (按 PACKAGE_FORMATS)
+#  10. 打包: make-deb.sh / make-pkg.sh (按 PACKAGE_FORMATS) + gen-sha256sums.sh
 #  11. 回写 upstream.conf 的 LOCAL_VERSION / LOCAL_COMMIT
+#
+# 所有子脚本统一通过 DSH_SRC_TREE="$LOCAL_DIR" 指向同一棵源码树。
 #
 # 注意: build-wheels.sh / build-node-addon.sh 耗时很长(本机编译 numpy 等),
 #       仅在 primary-runtime 锁版本变化时才有必要, 故不在本流程内自动执行;
@@ -59,6 +66,9 @@ FORMATS="${PACKAGE_FORMATS:-deb pkg}"
 if [[ "$LOCAL_DIR" != /* ]]; then
   LOCAL_DIR="$(cd "$HERE/$LOCAL_DIR" 2>/dev/null && pwd)" || LOCAL_DIR="$HERE/$LOCAL_DIR"
 fi
+# 导出给所有子脚本 (package-desktop / make-* / build-node-pty / install-loong64-bindings
+# / gen-sha256sums 都按它解析源码树), 避免构建与打包作用于不同源码树
+export DSH_SRC_TREE="$LOCAL_DIR"
 
 APPLY=0
 TARGET_TAG=""
@@ -138,17 +148,22 @@ if [[ "$APPLY" == 0 ]]; then
     echo "  (--from $FROM: 实际运行会跳过编号 < $FROM 的步骤)"
   fi
   cat <<PLAN
-  1. git -C "$LOCAL_DIR" fetch --tags origin
+  1. git -C "$LOCAL_DIR" fetch --tags origin  (+ 目标 tag 补丁预检)
   2. git -C "$LOCAL_DIR" stash (若有本地适配改动) && checkout "$TARGET_TAG"  (detached HEAD)
   3. "$HERE/apply-adaption.sh" "$LOCAL_DIR"
+  3b. "$HERE/apply-adaption-0.3.sh" "$LOCAL_DIR"
+  3c. "$HERE/apply-adaption-extra.sh" "$LOCAL_DIR"
   4. "$HERE/update-runtime-lock.sh" "$LOCAL_DIR"
+  4b. python3 "$HERE/prime-runtime-cache.py" --dsh "$LOCAL_DIR"
+  4c. "$HERE/fetch-office-wasm.sh" && "$HERE/build-sherpa-onnx.sh"
   5. "$HERE/build-node-addon.sh" "$LOCAL_DIR"
-  6. (cd "$LOCAL_DIR" && pnpm install)
+  6. (cd "$LOCAL_DIR" && pnpm install --no-frozen-lockfile)
   6b. python3 "$HERE/install-loong64-bindings.py"
+  6c. "$HERE/build-node-pty.sh"
   7. (cd "$LOCAL_DIR" && pnpm run build:lib)
   8. (cd "$LOCAL_DIR" && pnpm run build:desktop)
   9. "$HERE/package-desktop.sh"
- 10. 打包: $FORMATS$([[ "$WITH_TARBALL" == 1 ]] && echo ' + tarball')
+ 10. 打包: $FORMATS$([[ "$WITH_TARBALL" == 1 ]] && echo ' + tarball') + gen-sha256sums.sh
  11. 更新 upstream.conf:
        LOCAL_VERSION=$TARGET_TAG (去掉 dsh-v/ 前缀)
        LOCAL_COMMIT=<切换后的 HEAD>
@@ -273,6 +288,13 @@ echo "    新 commit: ${NEW_COMMIT:0:12}  新版本: $NEW_VER"
 echo "==> [3/11] apply-adaption.sh"
 "$HERE/apply-adaption.sh" "$LOCAL_DIR" || { echo "apply-adaption 失败"; exit 1; }
 
+# 与 build.sh 同序: 0.3.x 增量适配 (linux-loong64 目标登记) + 结构补充补丁
+echo "==> [3b/11] apply-adaption-0.3.sh"
+"$HERE/apply-adaption-0.3.sh" "$LOCAL_DIR" || { echo "apply-adaption-0.3 失败"; exit 1; }
+
+echo "==> [3c/11] apply-adaption-extra.sh"
+"$HERE/apply-adaption-extra.sh" "$LOCAL_DIR" || { echo "apply-adaption-extra 失败"; exit 1; }
+
 # 换 tag 后依赖与构建产物都会变, 必须重装并重新编译, 否则会打包到旧产物
 
 # 必做: primary-runtime 锁的 targets 决定 PrimaryRuntimeTarget 类型
@@ -289,6 +311,19 @@ else
   echo "==> 断点续跑: 跳过 [1/11]~[4/11], HEAD ${NEW_COMMIT:0:12} ($NEW_VER)"
 fi
 
+# 4b) 预填 runtime 下载缓存 (避免 prepare:runtime 逐个联网卡超时; 失败不阻断)
+echo "==> [4b/11] prime-runtime-cache.py"
+python3 "$HERE/prime-runtime-cache.py" --dsh "$LOCAL_DIR" \
+  || echo "    [警告] 缓存预填未完全成功, 构建时将联网下载缺失资产"
+
+# 4c) 原生依赖产物: Office WASM 引擎 + sherpa-onnx (脚本内部对已有产物跳过)
+#     设 DSH_SKIP_NATIVE_ASSETS=1 可跳过
+if [[ "${DSH_SKIP_NATIVE_ASSETS:-0}" != 1 ]] && (( FROM <= 5 )); then
+  echo "==> [4c/11] fetch-office-wasm.sh + build-sherpa-onnx.sh"
+  "$HERE/fetch-office-wasm.sh" || { echo "fetch-office-wasm 失败"; exit 1; }
+  "$HERE/build-sherpa-onnx.sh" || { echo "build-sherpa-onnx 失败"; exit 1; }
+fi
+
 # 必做: native/system/packages/linux-loong64 是未跟踪目录, checkout 前的 stash
 # 可能带走其中的 package.json/LICENSE, 这里重建平台包与原生二进制。
 if (( FROM <= 5 )); then
@@ -298,12 +333,18 @@ fi
 
 if (( FROM <= 6 )); then
 echo "==> [6/11] pnpm install"
-( cd "$LOCAL_DIR" && pnpm install ) || { echo "pnpm install 失败"; exit 1; }
+# 必须带 --no-frozen-lockfile: 上游 tag 的 lockfile 与 loong64 适配刚从 stash/补丁恢复,
+# frozen 模式在 CI 或 lock 变更时会直接拒装。
+( cd "$LOCAL_DIR" && pnpm install --no-frozen-lockfile ) || { echo "pnpm install 失败"; exit 1; }
 
 # 上游 optionalDependencies 从不声明 loong64; 不补绑定会在 build:lib 报
 # "Cannot find native binding" (rc.1 构建时的实际故障)。必须与 build.sh 同序。
 echo "==> [6b/11] install-loong64-bindings.py"
 python3 "$HERE/install-loong64-bindings.py" || { echo "install-loong64-bindings 失败"; exit 1; }
+
+# node-pty 无 loong64 预编译包, 必须源码编译 pty.node; 换 tag 时强制重编避免沿用旧版二进制
+echo "==> [6c/11] build-node-pty.sh"
+DSH_FORCE_PTY="${DSH_FORCE_PTY:-1}" "$HERE/build-node-pty.sh" || { echo "build-node-pty 失败"; exit 1; }
 fi
 
 echo "==> [7/11] pnpm run build:lib"
@@ -334,11 +375,8 @@ done
 if [[ "$WITH_TARBALL" == 1 ]]; then
   "$HERE/make-dist.sh" "$UNPACKED" || { echo "make-dist 失败"; exit 1; }
 fi
-# 汇总校验值 (覆盖 dist 下所有大件)
-# deb 文件名以下划线开头 (deepseek-harness_0.2.2~rc.2-1_loong64.deb), 不能用连字符 glob,
-# 否则 SHA256SUMS 只列 pkg, 发布后用户无法校验 deb。
-( cd "$HERE/dist" && sha256sum deepseek-harness_*.deb deepseek-harness-*.pkg.tar.zst \
-    deepseek-harness-*-linux-loong64.tar.gz 2>/dev/null > SHA256SUMS ) || true
+# 校验值: 与 make-dist.sh 同口径 (gen-sha256sums.sh 只收录当前版本产物)
+"$HERE/gen-sha256sums.sh" "$HERE/dist" || { echo "生成 SHA256SUMS 失败"; exit 1; }
 
 echo "==> [11/11] 回写 upstream.conf"
 sed -i "s|^LOCAL_VERSION=.*|LOCAL_VERSION=\"$NEW_VER\"|" "$CONF"

@@ -7,8 +7,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 VER="${SHERPA_VERSION:-1.13.8}"
 SRC="${SHERPA_SRC:-/tmp/sherpa-onnx-src}"
 DST="${DSH_LOONG64_SHERPA_DIR:-$HERE/artifacts/sherpa-onnx-linux-loong64}"
-NODE="${DSH_NODE_BIN:-$HERE/../toolchain/node-v24.14.0-linux-loong64/bin/node}"
-NODE_HOME="$(dirname "$(dirname "$NODE")")"
+NODE_BIN="${DSH_NODE_BIN:-$HERE/../toolchain/node/bin}"
+NODE="$NODE_BIN/node"
+NODE_HOME="$(cd "$NODE_BIN/.." && pwd)"
 
 echo "==> 检查依赖"
 for c in cmake make g++ curl; do command -v "$c" >/dev/null || { echo "缺少 $c" >&2; exit 1; }; done

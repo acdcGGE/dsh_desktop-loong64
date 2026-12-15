@@ -28,8 +28,11 @@
 #   P23: desktopClientHeaders/platformClientHeaders 从 deepseek-account/src/index.ts
 #        拆到同目录 client-metadata.ts, 函数体未变; 按文件实际内容选路径。
 #   P29: 上游删除了独立 skill CLI 的冒烟检查, 旧锚点不存在时视为上游已修复并跳过。
-#   P33: rc.2 的 DesktopAutoUpdateTarget 扩到 linux-loong64 后, 发布 runner 的
-#        targetSchema 需同步扩展, 否则 retain-desktop-ci.ts 的 tsc 报 TS2345。
+#   P33: rc.2 起 desktop-publish-targets.ts 迁到 apps/desktop-publisher/src/ (文件与导出名均变),
+#        该文件的目标枚举扩展由补充补丁 patches/dsh-0.3.0-rc.2-loong64-extra.patch 负责,
+#        apply-adaption.sh 不再维护 P33。
+# 0.3+ 中因上游重构而失配的旧补丁 (SUPERSEDED_03) 由 apply-adaption-0.3.sh + 补充补丁接管,
+# --check 不再把它们计入失败; 仍生效的补丁失配则会正常返回 10。
 # 升级上游后先跑: ./apply-adaption.sh --check <目标 tag 导出的源码目录>
 # =============================================================================
 set -euo pipefail
@@ -51,6 +54,12 @@ if [[ ! -f "$REPO/package.json" || ! -d "$REPO/apps/desktop" ]]; then
   echo "错误: $REPO 不是 deepseek-harness 仓库根目录" >&2
   exit 1
 fi
+# 根 package.json 不可解析属于"环境/源码目录问题"(退出码 2), 不是补丁失配(10);
+# audit-patches.sh 依赖这两个退出码区分。
+if ! python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$REPO/package.json" 2>/dev/null; then
+  echo "错误: $REPO/package.json 无法解析为 JSON (源码树不完整)" >&2
+  exit 2
+fi
 echo "==> 适配仓库: $REPO$([[ "$CHECK_ONLY" == 1 ]] && echo '  (只读预检)')"
 
 python3 - "$REPO" "$ADAPTION_DIR" <<'PYEOF'
@@ -63,6 +72,30 @@ CHECK_ONLY = os.environ.get('ADAPTION_CHECK') == '1'
 _mem = {}        # --check 模式: 内存文件视图, 让依赖前面补丁的锚点能被正确模拟
 _failures = []   # --check 模式: 累积所有失配, 而不是遇到第一个就退出
 
+# 读取上游版本 (P1 会改写 package.json, 故在最开始读一次)
+try:
+    with open(os.path.join(repo, 'package.json'), encoding='utf-8') as _f:
+        _up_ver = json.load(_f).get('version', '')
+except Exception:
+    _up_ver = ''
+
+def _ver_key(v):
+    m = re.match(r'(\d+)\.(\d+)', v or '')
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+_IS_03_PLUS = _ver_key(_up_ver) >= (0, 3)
+
+# 0.3.x 上游把大量 desktop 脚本迁到 desktop-publisher / 重构了锚点,
+# 这些旧补丁在 0.3+ 由 apply-adaption-0.3.sh + 补充补丁接管。
+# 非 --check 模式本来就跳过失配; --check 模式下也不把它们计入失败。
+SUPERSEDED_03 = {
+    'P3a', 'P4a', 'P4b', 'P5', 'P7b', 'P14',
+    'P15a', 'P15b1', 'P15b2', 'P15b3', 'P15b4', 'P15c', 'P15d',
+    'P16a', 'P16b', 'P17b1', 'P17b2', 'P17c1', 'P17c2', 'P17e',
+    'P18a', 'P18b', 'P21a', 'P21b', 'P22', 'P23a', 'P23b',
+    'P31a', 'P31b',
+}
+
 def read(p):
     if CHECK_ONLY and p in _mem:
         return _mem[p]
@@ -70,8 +103,8 @@ def read(p):
         with open(os.path.join(repo, p), encoding='utf-8') as f:
             return f.read()
     except FileNotFoundError:
-        # loong64-adaption: 上游 0.3 已移动/删除的文件, 视为空由 patch() 记录失配
-        _failures.append(('missing-file', p, f'文件不存在: {p}'))
+        # 上游 0.3 已移动/删除的文件: 由 patch() 判定 (superseded 则忽略,
+        # 仍需要的补丁会以"各候选出现次数 [0]"记录到 _failures)
         print(f"  [缺失] {p}")
         return ''
 def write(p, s):
@@ -108,6 +141,10 @@ def patch(pid, p, old, new=None, all_occurrences=False):
             return
         counts.append(cnt)
     msg = f"错误: {p} [{pid}] 的 {len(variants)} 个候选全部失配 (各出现 {counts} 次)"
+    if _IS_03_PLUS and pid in SUPERSEDED_03:
+        # 0.3+ 已由 apply-adaption-0.3.sh / 补充补丁接管, 不计入预检失败
+        print(f"  [跳过-0.3已重构] {p} [{pid}]")
+        return
     if CHECK_ONLY:
         _failures.append((pid, p, msg))
         print(f"  [失配] {p} [{pid}] 各候选出现次数 {counts}")
@@ -361,15 +398,24 @@ patch('P7b', 'apps/desktop/src/project-manager.ts',
 
 # ---------------------------------------------------------------- P8 node-addon-system entry
 print("P8 node-addon-system entry: 可选依赖增加 linux-loong64 平台包")
-d8 = json.loads(read('native/system/packages/entry/package.json'))
-opt8 = d8.get('optionalDependencies', {})
-if '@deepseek-ai/node-addon-system-linux-loong64' in opt8:
-    print("  [跳过] native/system/packages/entry/package.json [P8] 已适配")
+try:
+    d8 = json.loads(read('native/system/packages/entry/package.json'))
+except ValueError:
+    d8 = None   # --check 缺失文件时 read() 已记录失败, 此处不再抛异常
+if d8 is None:
+    if not CHECK_ONLY:
+        print("错误: 无法解析 native/system/packages/entry/package.json", file=sys.stderr)
+        sys.exit(2)
+    print("  [失配] native/system/packages/entry/package.json 无法解析")
 else:
-    opt8['@deepseek-ai/node-addon-system-linux-loong64'] = 'workspace:~'
-    d8['optionalDependencies'] = opt8
-    write('native/system/packages/entry/package.json', json.dumps(d8, indent=2) + '\n')
-    print("  [打补丁] native/system/packages/entry/package.json [P8]")
+    opt8 = d8.get('optionalDependencies', {})
+    if '@deepseek-ai/node-addon-system-linux-loong64' in opt8:
+        print("  [跳过] native/system/packages/entry/package.json [P8] 已适配")
+    else:
+        opt8['@deepseek-ai/node-addon-system-linux-loong64'] = 'workspace:~'
+        d8['optionalDependencies'] = opt8
+        write('native/system/packages/entry/package.json', json.dumps(d8, indent=2) + '\n')
+        print("  [打补丁] native/system/packages/entry/package.json [P8]")
 
 # ---------------------------------------------------------------- P9 repo.mjs E_MACHINE
 print("P9 native/system repo.mjs: E_MACHINE 增加 loong64 (EM_LOONGARCH=258)")
@@ -808,14 +854,6 @@ patch('P32b', 'pnpm-workspace.yaml',
 """  exceljs@4.4.0: patches/exceljs@4.4.0.patch""",
 """  exceljs@4.4.0: patches/exceljs@4.4.0.patch
   node-addon-native-custom-loader@0.1.9: patches/node-addon-native-custom-loader@0.1.9.patch  # loong64-adaption[P32b]""")
-
-print("P33 desktop-publish-targets.ts: 发布 runner 目标枚举增加 linux-loong64")
-# rc.2 的 P15b 把 resolveDesktopBuildTarget 的返回类型扩到 DesktopAutoUpdateTarget
-# (含 linux-loong64); retain-desktop-ci.ts 里 route.target.includes(target) 仍用这里的
-# z.enum 窄类型, tsc 报 TS2345。扩展枚举同时修正类型与语义 (loong64 产物可登记 runner)。
-patch('P33', 'apps/desktop/scripts/desktop-publish-targets.ts',
-"""const targetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x64'])""",
-"""const targetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x64', 'linux-loong64'])  // loong64-adaption[P33]""")
 
 if CHECK_ONLY:
     print()

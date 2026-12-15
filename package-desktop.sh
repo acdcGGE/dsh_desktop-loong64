@@ -14,7 +14,17 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # 上一级目录(dsh-build), 内含 dsh 源码树与 toolchain。
 # 用父目录而非按目录名裁剪, 这样工程目录改名也不会失效。
 BUILD="$(cd "$HERE/.." && pwd)"
-DSH="$BUILD/dsh"
+# 源码树探测: 与 make-deb.sh / make-pkg.sh / make-dist.sh 保持一致 (DSH_SRC_TREE 优先)
+detect_src_tree() {
+  if [[ -n "${DSH_SRC_TREE:-}" ]]; then echo "$DSH_SRC_TREE"; return; fi
+  local base suffix
+  base="$(basename "$HERE")"
+  suffix="${base#dsh_desktop-loong64}"; suffix="${suffix#-}"
+  if [[ -n "$suffix" && -d "$HERE/../dsh-$suffix" ]]; then echo "$HERE/../dsh-$suffix"; return; fi
+  if [[ -d "$HERE/../dsh" ]]; then echo "$HERE/../dsh"; return; fi
+  echo "$HERE/../dsh"
+}
+DSH="$(detect_src_tree)"
 # 工具链可放在旧位置 ($BUILD/toolchain/node/bin), 也可直接沿用 PATH 中的 node
 # (例如本机复用其他目录下的 Node 24)。以实际能找到 node 的路径为准。
 NODE_BIN="${DSH_NODE_BIN:-$BUILD/toolchain/node/bin}"

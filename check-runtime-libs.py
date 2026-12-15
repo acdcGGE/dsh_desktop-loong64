@@ -93,7 +93,7 @@ def main():
         for s in needed_sonames(so):
             if s.startswith("ld-linux"):
                 continue
-            if any(s.startswith(c) or c in s for c in CORE):
+            if any(s.startswith(c) for c in CORE):
                 continue
             external.setdefault(s, 0)
             external[s] += 1

@@ -16,6 +16,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$(cd "$HERE/.." && pwd)"
 DSH="${DSH_SRC_TREE:-$BUILD/dsh}"
+# 导出给所有子脚本 (apply-adaption-extra / build-node-pty / install-loong64-bindings /
+# package-desktop / make-*.sh) 统一解析到同一棵源码树
+export DSH_SRC_TREE="$DSH"
 ELECTRON_DIST="${DSH_DESKTOP_ELECTRON_DIST:-$BUILD/electron-loong64/electron-43.7.7}"
 REGISTRY="${DSH_DESKTOP_NPM_REGISTRY:-https://registry.loongnix.cn:5873}"
 
@@ -44,7 +47,7 @@ echo "==> Node 头文件源: $NODEJS_ORG_MIRROR"
 [[ -x "$ELECTRON_DIST/electron" ]] || { echo "错误: 未找到 electron 二进制, 请先放置 darkyzhou/electron-loong64 v43.7.7 到 $ELECTRON_DIST" >&2; exit 1; }
 
 # 1) loong64 适配补丁 (幂等)
-"$HERE/apply-adaption.sh"
+"$HERE/apply-adaption.sh" "$DSH"
 # 1b) 0.3.x 增量适配 (linux-loong64 目标)
 if [[ -x "$HERE/apply-adaption-0.3.sh" ]]; then
   "$HERE/apply-adaption-0.3.sh" "$DSH"
@@ -60,10 +63,14 @@ if [[ "${DSH_SKIP_NATIVE_ASSETS:-0}" != 1 ]]; then
 fi
 
 # 2) 原生系统包骨架 + 编译 (landlock-run / system.node)
-"$HERE/build-node-addon.sh"
+"$HERE/build-node-addon.sh" "$DSH"
 
 # 3) 运行时锁写入 linux-loong64 源
-"$HERE/update-runtime-lock.sh"
+"$HERE/update-runtime-lock.sh" "$DSH"
+
+# 3b) 预填 runtime 下载缓存 (避免 prepare:runtime 逐个联网超时; 失败不阻断构建)
+python3 "$HERE/prime-runtime-cache.py" --dsh "$DSH" \
+  || echo "  [警告] 缓存预填未完全成功, 构建时将联网下载缺失资产"
 
 # 4) 安装依赖
 cd "$DSH"

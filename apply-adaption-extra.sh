@@ -17,6 +17,9 @@
 #     - runtime-patch-policy.ts / pnpm-workspace.yaml  node-addon-native-custom-loader 0.1.10
 #     - python/sdk-runtime/platforms.json  linux-loong64 运行时标签
 #
+# 补丁选择: 按源码版本 (git tag 或 package.json version) 自动匹配
+#   patches/dsh-<version>-loong64-extra.patch
+# 可用 DSH_EXTRA_VERSION 覆盖版本、DSH_EXTRA_PATCH 直接指定补丁文件。
 # 幂等: 已应用时 `git apply --check -R` 成功, 直接跳过。
 # 上游升级后 patch 会失配 —— 请重新生成 (见 README "生成补充补丁")。
 #
@@ -26,13 +29,39 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${1:-$(cd "$HERE/.." && pwd)/dsh}"
-# 优先按当前目标 tag 取补丁；rc.1 文件保留作为旧版回退。
-PATCHFILE="$HERE/patches/dsh-0.3.0-rc.2-loong64-extra.patch"
-[[ -f "$PATCHFILE" ]] || PATCHFILE="$HERE/patches/dsh-0.3.0-rc.1-loong64-extra.patch"
 
 [[ -f "$REPO/package.json" ]] || { echo "错误: $REPO 不是 dsh 仓库根目录" >&2; exit 1; }
-[[ -f "$PATCHFILE" ]] || { echo "错误: 缺少补丁 $PATCHFILE" >&2; exit 1; }
-echo "==> 补充适配: $REPO"
+
+# 按目标源码的真实版本选补丁, 而不是按"哪个补丁文件存在":
+#   1) 优先取 HEAD 上的 exact tag (dsh-v0.3.0-rc.2 -> 0.3.0-rc.2)
+#   2) 非 git 工作树回退到 package.json 的 version
+# 匹配不到对应补丁时明确报错, 不再静默套用别的版本补丁。
+VER="${DSH_EXTRA_VERSION:-}"
+if [[ -z "$VER" ]] && git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  TAG="$(git -C "$REPO" describe --tags --exact-match HEAD 2>/dev/null | head -1 || true)"
+  TAG="${TAG#dsh-v}"; TAG="${TAG#v}"
+  [[ -n "$TAG" ]] && VER="$TAG"
+fi
+if [[ -z "$VER" ]]; then
+  VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("version",""))' \
+    "$REPO/package.json" 2>/dev/null || true)"
+fi
+
+PATCHFILE="${DSH_EXTRA_PATCH:-$HERE/patches/dsh-${VER}-loong64-extra.patch}"
+if [[ -z "$VER" || ! -f "$PATCHFILE" ]]; then
+  {
+    echo "错误: 未找到与源码版本匹配的补充补丁" >&2
+    echo "  源码版本: ${VER:-（无法识别）}" >&2
+    echo "  期望补丁: $PATCHFILE" >&2
+    echo "  可用补丁:" >&2
+    for p in "$HERE"/patches/dsh-*-loong64-extra.patch; do
+      [[ -f "$p" ]] && echo "    - $(basename "$p")" >&2
+    done
+    echo "  请先针对该上游版本重新生成补丁 (见 README \"生成补充补丁\"), 或用 DSH_EXTRA_PATCH 显式指定。" >&2
+  } >&2
+  exit 2
+fi
+echo "==> 补充适配: $REPO (版本 $VER, 补丁 $(basename "$PATCHFILE"))"
 
 cd "$REPO"
 if git apply --check --reverse "$PATCHFILE" 2>/dev/null; then

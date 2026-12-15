@@ -156,10 +156,9 @@ tar -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
 rm -rf "$STAGE"
 
 echo "==> 生成校验值"
-# 校验值覆盖 dist 下所有大件 (deb/pkg 可能由同一次同步流程产出), 而非只有本脚本的产物
-( cd "$OUT" && find . -maxdepth 1 -type f \( -name '*.deb' -o -name '*.pkg.tar.zst' \
-    -o -name "$NAME.tar.gz" -o -name 'deepseek-harness.desktop' -o -name 'install.sh' \) \
-    -printf '%P\n' | sort | xargs -r sha256sum > SHA256SUMS )
+# 校验值口径统一到 gen-sha256sums.sh: 只覆盖当前版本产物 + desktop/install.sh,
+# 不把 dist 下残留的旧版本 deb/pkg 混入, 与 sync-upstream.sh 的产物一致。
+"$HERE/gen-sha256sums.sh" "$OUT"
 
 echo
 ls -la "$OUT"

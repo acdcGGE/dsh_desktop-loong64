@@ -55,13 +55,15 @@ python3 prime-runtime-cache.py
 
 | 脚本 | 作用 |
 |---|---|
-| `build.sh` | 一键全流程（补丁 → 原生包 → 运行时锁 → install → 绑定 → 编译 → 打包） |
+| `build.sh` | 一键全流程（补丁 → 原生包 → 运行时锁 → install → 绑定/pty → 编译 → 打包） |
 | `setup-toolchain.sh` | 组装 Node 24 + pnpm 11，缺件自动联网拉取 |
 | `prime-runtime-cache.py` | 预填 SHA-256 下载缓存（本地产物 + 通用 wheel）；`--offline` 仅本地 |
-| `sync-upstream.sh` | 跟踪上游、预检补丁、构建打包；`--from N` 断点续跑（1–7） |
+| `sync-upstream.sh` | 跟踪上游、预检补丁、按 build.sh 同序构建打包；`--from N` 断点续跑（1/5/7） |
 | `check-upstream.sh` | 按语义化版本检查上游更新（`--quiet` / `--json` / `--sync`） |
-| `apply-adaption-extra.sh` | 结构性补充补丁（prepare-dsh 注入点、发布链 target、pnpm 补丁版本） |
+| `apply-adaption-extra.sh` | 结构性补充补丁；按源码版本（git tag / package.json）自动匹配 `patches/dsh-<version>-loong64-extra.patch` |
 | `build-node-pty.sh` | 用工具链 node 源码编译 node-pty 的 loong64 `pty.node` |
+| `gen-sha256sums.sh` | 生成 `dist/SHA256SUMS`，只收录当前版本产物（make-dist 与 sync-upstream 共用） |
+| `install-loong64-bindings.py` | 补齐 loong64 原生绑定；默认缺失只警告，`--strict` 时缺失返回非零 |
 
 顺序陷阱：`pnpm install` 会剪除手动补入的 loong64 绑定，故 `install-loong64-bindings.py` 必须在每次 install 之后。`DSH_DESKTOP_ELECTRON_DIST` 必须指向**干净的 Electron 运行时目录**（只含二进制 / `.pak` / `.so` / `locales` / `default_app.asar`）；若混入旧应用的 `app.asar` / `resources/runtime`，打包会报 `python3` 符号链接 `EEXIST`。
 
@@ -102,7 +104,7 @@ python3 prime-runtime-cache.py
 ## 补充补丁
 
 `apply-adaption.sh`（类型/目标登记）与 `apply-adaption-0.3.sh`（0.3.x 增量）无法覆盖的部分，
-放在 `patches/dsh-0.3.0-rc.2-loong64-extra.patch`（内容与 rc.1 版相同，rc.2 上验证可干净应用），由 `apply-adaption-extra.sh` 应用（`git apply`，已应用自动跳过）：
+放在 `patches/dsh-0.3.0-rc.2-loong64-extra.patch`（内容与 rc.1 版相同，rc.2 上验证可干净应用），由 `apply-adaption-extra.sh` 按源码版本自动匹配并应用（`git apply`，已应用自动跳过；找不到对应版本补丁会报错退出，可用 `DSH_EXTRA_PATCH` 显式指定）：
 
 | 文件 | 作用 |
 | --- | --- |

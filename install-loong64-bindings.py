@@ -36,6 +36,9 @@ PNPM = os.path.join(DSH, "node_modules", ".pnpm")
 # 单独给一个覆盖变量, 默认永远是龙芯镜像。
 REGISTRY = os.environ.get("DSH_LOONG64_BINDINGS_REGISTRY", "https://registry.loongnix.cn:5873")
 TMP = tempfile.mkdtemp()
+# 默认宽松: 镜像缺个别非关键绑定(如纯开发工具包)不应阻断构建;
+# 需要严格校验时加 --strict (或 DSH_BINDINGS_STRICT=1)。
+STRICT = "--strict" in sys.argv or os.environ.get("DSH_BINDINGS_STRICT") == "1"
 
 if not os.path.isdir(PNPM):
     print(f"错误: 未找到 pnpm store: {PNPM}", file=sys.stderr)
@@ -153,3 +156,8 @@ if missing:
     print("缺失清单(需另想办法, 例如源码编译或寻找其他镜像):")
     for m in missing:
         print("  -", m)
+    if STRICT:
+        print("严格模式 (--strict): 存在缺失绑定, 退出码 1", file=sys.stderr)
+        sys.exit(1)
+    print("提示: 以上缺失未被视为致命错误; 如需严格校验请加 --strict")
+sys.exit(0)
