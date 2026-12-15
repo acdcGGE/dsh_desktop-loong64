@@ -13,7 +13,7 @@
 # 要强制重新下载, 用 DSH_FORCE_DOWNLOAD=1 或删掉 toolchain 下对应缓存文件。
 #
 # 可用环境变量覆盖:
-#   DSH_NODE_VERSION     要下载的 Node 24 版本, 默认 24.14.0
+#   DSH_NODE_VERSION     要下载的 Node 24 版本, 默认 24.22.3 (对齐 dsh 0.3.0-rc.2 的 engines ^24.22.3)
 #   DSH_NODE24_URL       自定义 Node loong64 tar.xz 地址
 #   DSH_NODE_HEADERS_URL 自定义 Node headers tar.gz 地址
 #   DSH_PNPM_ROOT        pnpm 安装前缀, 默认 $BUILD/toolchain/pnpm
@@ -30,7 +30,7 @@ DEST="$TOOLCHAIN/node"
 BIN="$DEST/bin"
 PNPM_ROOT="${DSH_PNPM_ROOT:-$TOOLCHAIN/pnpm}"
 
-NODE_VERSION="${DSH_NODE_VERSION:-24.14.0}"
+NODE_VERSION="${DSH_NODE_VERSION:-24.22.3}"
 PNPM_VERSION="${DSH_PNPM_VERSION:-11.28.5}"
 NODE_URL="${DSH_NODE24_URL:-https://unofficial-builds.nodejs.org/download/release/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-loong64.tar.xz}"
 HEADERS_URL="${DSH_NODE_HEADERS_URL:-https://npmmirror.com/mirrors/node/v${NODE_VERSION}/node-v${NODE_VERSION}-headers.tar.gz}"
@@ -136,7 +136,10 @@ for name in pnpm pnpx; do
   [[ -e "$PNPM_ROOT/bin/$name" ]] && ln -sfn "$PNPM_ROOT/bin/$name" "$BIN/$name"
 done
 # package-desktop.sh 会 cp -r "$NODE_BIN/../include" 填充 node-gyp 头文件缓存
-if [[ ! -e "$DEST/include" && ! -L "$DEST/include" ]]; then
+# 切换 DSH_NODE_VERSION 时必须重指, 否则编译期仍用旧版 Node 头文件
+if [[ -L "$DEST/include" ]]; then
+  ln -sfn "$NODE24/include" "$DEST/include"
+elif [[ ! -e "$DEST/include" ]]; then
   ln -s "$NODE24/include" "$DEST/include"
 fi
 

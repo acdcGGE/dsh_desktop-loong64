@@ -129,6 +129,6 @@ git diff -- <files> > ../dsh_desktop-loong64/patches/dsh-<tag>-loong64-extra.pat
 
 ## 已验证
 
-上游 `dsh-v0.3.0-rc.2`（`3c8592f5417a`）· Electron 43.7.7 · 构建工具链 Node 24.14.0 + pnpm 11.28.5（rc.2 声明 `^24.22.3`，构建只有 engine 警告）· 运行时 Node 24.21.0 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过。历史记录见 `BUILD-RECORD.md`。
+上游 `dsh-v0.3.0-rc.2`（`3c8592f5417a`）· Electron 43.7.7（内嵌 Node 24.21.0）· 构建工具链 Node 24.22.3 + pnpm 11.28.5（对齐 rc.2 的 `engines.node ^24.22.3`）· 运行时 Node 24.22.3 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过。历史记录见 `BUILD-RECORD.md`。
 
 参考：[上游](https://github.com/deepseek-ai/deepseek-harness) · [loong64 Electron](https://github.com/darkyzhou/electron-loong64) · [龙芯 npm 镜像](https://registry.loongnix.cn:5873) · [loong64 Node](https://unofficial-builds.nodejs.org)

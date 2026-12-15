@@ -13,6 +13,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DSH="${1:-$(cd "$HERE/.." && pwd)/dsh}"
+# 解析成绝对路径: 脚本后面会 cd 到 $DSH/native/system, 相对路径会失效
+DSH="$(cd "$DSH" 2>/dev/null && pwd)" || { echo "错误: 找不到 dsh 源码目录: ${1:-$DSH}" >&2; exit 1; }
 PKG_DIR="$DSH/native/system/packages/linux-loong64"
 
 [[ -d "$DSH/native/system" ]] || { echo "错误: $DSH 不是 dsh 仓库" >&2; exit 1; }

@@ -3,7 +3,7 @@
 # update-runtime-lock.sh —— 把 linux-loong64 目标写入 primary-runtime 锁
 #
 # 1. scripts/primary-runtime/lock.json  targets 增加 linux-loong64:
-#      node:     unofficial-builds.nodejs.org 的 v24.21.0 linux-loong64 (.tar.xz);
+#      node:     unofficial-builds.nodejs.org 的 v24.22.3 linux-loong64 (.tar.xz);
 #                若 artifacts/node-loong64.tar.xz 存在则改用本地归档 (上游该站带宽
 #                在本机实测约 10 KB/s, 会导致 prepare:runtime 300s 超时)
 #      python:   loong64 分叉的 python-build-standalone 3.12.15+20261021
@@ -29,9 +29,9 @@ PY_RELEASE="20261021"
 PY_BASE_URL="https://github.com/loong64/python-build-standalone/releases/download"
 PY_TARGET="loongarch64-unknown-linux-gnu"
 PY_TARBALL="$HERE/artifacts/cpython-loong64.tar.gz"
-NODE_VERSION="24.21.0"
+NODE_VERSION="24.22.3"
 NODE_ARCHIVE="linux-loong64.tar.xz"
-NODE_SHA256="84b10844119d8734b5edbd42c01bd2d83fda50212361a63e91c1371a8bfc91ff"
+NODE_SHA256="6ab0175dc29923e106e735f4ddf2fddd2dbfeec080f1cfa7907af86f6467e196"
 NODE_TARBALL="$HERE/artifacts/node-loong64.tar.xz"
 # 本机归档优先: 上游 unofficial-builds 在本机实测约 10 KB/s, 会让 prepare:runtime 300s 超时。
 # nodeVersion 必须从归档内顶层目录反推, 否则 prepare.ts 解压后找不到 source,

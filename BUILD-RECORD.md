@@ -449,3 +449,45 @@ unpacked 主程序为 264 MiB LoongArch ELF PIE。`upstream.conf` 已回写
 `deepseek-harness 0.3.0.rc.2-1 loong64`，运行时 `desktopVersion=0.3.0-rc.2`、
 `node=24.21.0`、`python=3.12.15`。同机 `dsh-mygo` 仍为 0.3.0~rc.1（独立 wails shell，
 本仓库 rc.2 Release 尚未发布）。
+
+## 2026-12-15 晚：对齐 Node 24.22.3 重建 rc.2（loong64）
+
+首轮 rc.2 构建用旧工具链 Node 24.14.0，且 `update-runtime-lock.sh` 仍指向
+24.21.0 运行时归档，rc.2 的 `engines.node ^24.22.3` 仅触发警告未真正对齐。
+本轮把工具链与运行时统一到上游锁声明的 **24.22.3** 并完整重建。
+
+### 变更
+
+- `setup-toolchain.sh` 默认 `DSH_NODE_VERSION=24.22.3`；同时修复切换版本时
+  `toolchain/node/include` 符号链接仍指向旧版头文件的缺陷（重指到新版本）。
+- `update-runtime-lock.sh` 回退常量改为 `24.22.3` /
+  `6ab0175dc29923e106e735f4ddf2fddd2dbfeec080f1cfa7907af86f6467e196`；
+  `artifacts/node-loong64.tar.xz` 换为官方 24.22.3（SHA256 与
+  `SHASUMS256.txt` 一致）→ `lock.json` 顶层 `nodeVersion=24.22.3`，
+  与上游 rc.2 锁完全一致。
+- `build-node-addon.sh`：`$DSH` 先解析为绝对路径再 `cd`，修复相对路径调用时
+  `ls "$PKG_DIR/bin"` 失败的问题（此前仅 `build.sh` 传绝对路径才未暴露）。
+- 重编 `system.node` / `pty.node`（Node 24.22.3 头文件）；`sherpa-onnx.node`
+  为纯 N-API 插件（ABI 稳定），沿用已构建产物。
+- Electron 仍为 darkyzhou/electron-loong64 最新 43.7.7（dsh 声明 `^44.11.5`，
+  loong64 无 44.x 发行），其内嵌 Node 24.21.0 记录在 `versions.json`；
+  primary-runtime 的 Node 为 24.22.3（manifest 与 runtime 二进制一致）。
+
+### 验证
+
+- `package-desktop.sh`：Office 文档往返与 DOCX/XLSX/PPTX 转 PDF/渲染/重算通过、
+  CLI 离线插件安装移除通过、pty/WASM/sherpa 注入成功；
+  打包后 `runtime/primary-runtime/runtime.json` 的 `node=24.22.3`，
+  `dependencies/node/bin/node --version` = `v24.22.3`。
+- `sha256sum -c SHA256SUMS` 5/5 通过；deb `Version: 0.3.0.rc.2-1`、
+  `Architecture: loong64`、`Installed-Size: 1140552`；包内 runtime Node `v24.22.3`。
+- `pkexec dpkg -i` 覆盖安装成功；本机 `/opt/deepseek-harness/.../dependencies/node/bin/node`
+  为 `v24.22.3`，`runtime.json` 的 `node=24.22.3`、`python=3.12.15`。
+
+### 本次产物（替换 18:2x 首轮产物）
+
+| 文件 | 大小 (B) | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.3.0.rc.2-1_loong64.deb` | 355,317,950 | `857eeff77c03c160bc88a61dc6c58692db7f47b28c3c2ebb6d7c7badc29c56af` |
+| `deepseek-harness-0.3.0_rc.2-1-loong64.pkg.tar.zst` | 313,805,528 | `2e6554e9552b492e10b1567c0480695ba05c87c2f14141ff61f621948d6aab62` |
+| `deepseek-harness-0.3.0-rc.2-linux-loong64.tar.gz` | 397,172,395 | `0f688c3abdad119e8b8d04d806e0d578e11c015ab1a64204060044c5887dc919` |
