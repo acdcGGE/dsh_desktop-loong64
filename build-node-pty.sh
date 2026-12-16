@@ -31,7 +31,7 @@ if [[ -f "$OUT" && "${DSH_FORCE_PTY:-0}" != 1 ]]; then
 fi
 
 NODE_HOME="$(cd "$NODE_BIN/.." && pwd)"
-PTY="$(find "$DSH/node_modules/.pnpm" -maxdepth 4 -type d -name node-pty -path '*node_modules/node-pty' | head -1)"
+PTY="$(find "$DSH/node_modules/.pnpm" -maxdepth 4 -type d -name node-pty -path '*node_modules/node-pty' | awk 'NR==1{print}')"
 [[ -n "$PTY" && -f "$PTY/binding.gyp" ]] || { echo "错误: pnpm store 中未找到 node-pty 源码" >&2; exit 1; }
 echo "==> node-pty 源码: $PTY"
 

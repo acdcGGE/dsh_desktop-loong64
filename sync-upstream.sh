@@ -108,7 +108,7 @@ echo
 API="https://api.github.com"
 UA="dsh-desktop-loong64-updater"
 if (( FROM > 1 )) && [[ -z "$TARGET_TAG" ]]; then
-  TARGET_TAG="$(git -C "$LOCAL_DIR" tag --points-at HEAD 2>/dev/null | head -1)"
+  TARGET_TAG="$(git -C "$LOCAL_DIR" tag --points-at HEAD 2>/dev/null | awk 'NR==1{print}')"
   if [[ -z "$TARGET_TAG" ]]; then
     echo "错误: --from 续跑请显式传 --tag <tag> (当前 HEAD 无 tag)" >&2
     exit 1

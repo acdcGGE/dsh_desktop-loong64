@@ -24,8 +24,8 @@ if [ ! -d "$SRC/sherpa-onnx" ]; then
   tar -xzf /tmp/sherpa-src.tgz -C "$SRC" --strip-components=1
 fi
 
-ORT_VER="$(apt-cache policy libonnxruntime-dev | awk '/候选|Candidate/{print $2; exit}')"
-ORT_LIBDIR="$(dirname "$(dpkg -L libonnxruntime-dev | grep -m1 'libonnxruntime\.so$')")"
+ORT_VER="$(apt-cache policy libonnxruntime-dev | awk '/候选|Candidate/{if(!p){print $2; p=1}}')"
+ORT_LIBDIR="$(dirname "$(dpkg -L libonnxruntime-dev | awk '/libonnxruntime\.so$/{if(!p){print; p=1}}')")"
 EXPECT="${ORT_VER%%+*}"   # 1.21.0+dfsg-3deepin3 -> 1.21.0
 echo "==> onnxruntime $ORT_VER  lib=$ORT_LIBDIR"
 

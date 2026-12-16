@@ -83,7 +83,7 @@ cat > "$OUT/install.sh" <<'EOF'
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARBALL="$(ls "$HERE"/deepseek-harness-*-linux-loong64.tar.gz | head -1)"
+TARBALL="$(ls "$HERE"/deepseek-harness-*-linux-loong64.tar.gz | awk 'NR==1{print}')"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   for prefix in /opt/deepseek-harness "$HOME/.local/share/deepseek-harness"; do

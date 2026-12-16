@@ -38,7 +38,7 @@ REPO="${1:-$(cd "$HERE/.." && pwd)/dsh}"
 # 匹配不到对应补丁时明确报错, 不再静默套用别的版本补丁。
 VER="${DSH_EXTRA_VERSION:-}"
 if [[ -z "$VER" ]] && git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  TAG="$(git -C "$REPO" describe --tags --exact-match HEAD 2>/dev/null | head -1 || true)"
+  TAG="$(git -C "$REPO" describe --tags --exact-match HEAD 2>/dev/null | awk 'NR==1{print}' || true)"
   TAG="${TAG#dsh-v}"; TAG="${TAG#v}"
   [[ -n "$TAG" ]] && VER="$TAG"
 fi
