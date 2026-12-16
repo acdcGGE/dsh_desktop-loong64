@@ -491,3 +491,48 @@ unpacked 主程序为 264 MiB LoongArch ELF PIE。`upstream.conf` 已回写
 | `deepseek-harness_0.3.0.rc.2-1_loong64.deb` | 355,317,950 | `857eeff77c03c160bc88a61dc6c58692db7f47b28c3c2ebb6d7c7badc29c56af` |
 | `deepseek-harness-0.3.0_rc.2-1-loong64.pkg.tar.zst` | 313,805,528 | `2e6554e9552b492e10b1567c0480695ba05c87c2f14141ff61f621948d6aab62` |
 | `deepseek-harness-0.3.0-rc.2-linux-loong64.tar.gz` | 397,172,395 | `0f688c3abdad119e8b8d04d806e0d578e11c015ab1a64204060044c5887dc919` |
+
+## 2026-12-16：构建 `dsh-v0.3.0-rc.3`（loong64）
+
+上游 `deepseek-ai/deepseek-harness` tag `dsh-v0.3.0-rc.3`（`181d6850adc0`），
+实机 Deepin 25 / loongarch64 / glibc 2.38，工具链 Node 24.22.3 + pnpm 11.28.5，
+Electron 43.7.7。
+
+### 本次配方修正
+
+- `patches/dsh-0.3.0-rc.3-loong64-extra.patch`：与 rc.2 版逐字节相同，
+  rc.2→rc.3 未触及 extra 补丁的 13 个目标文件，完整补丁链 3/3 干净应用。
+- 修复 `set -euo pipefail` 下的 SIGPIPE（退出 141 导致脚本静默中断）：
+  `build-sherpa-onnx.sh` / `build-node-pty.sh` / `make-dist.sh` /
+  `sync-upstream.sh` / `apply-adaption-extra.sh` 中 `awk exit` / `grep -m1` /
+  `head -1` 改为完整读取输入后再输出。
+- `build-sherpa-onnx.sh` 增加幂等短路：`sherpa-onnx.node`、
+  `libsherpa-onnx-c-api.so`、`libonnxruntime.so.1.21` 均存在时直接跳过重编。
+- `check-runtime-libs.py`：`ldconfig` 走 `PATH` 查找并回退 `/sbin`、`/usr/sbin`
+  （Deepin 普通用户 PATH 不含 sbin，原脚本 `FileNotFoundError`）。
+- 实机环境复用：Node 24.22.3/pnpm 工具链、Electron 43.7.7；
+  `artifacts/` 下补齐 sherpa 源码构建依赖、cpython-loong64.tar.gz（3.12.15）、
+  node-loong64.tar.xz（24.22.3）、libreoffice-kit-wasm 与 4 个 loong64 wheel。
+
+### 验证
+
+- `apply-adaption.sh` / `apply-adaption-0.3.sh` / `apply-adaption-extra.sh`：✅
+- `build-node-addon.sh` / `build-node-pty.sh`：✅（pty.node 78,472 字节）
+- `check-runtime-libs.py`：78 个 `.so`、16 个外部 SONAME 均已在构建机安装
+- `package-desktop.sh`：pty.node / WASM Office / sherpa-onnx 注入成功；
+  CLI 离线插件安装与移除、Office 技能加载、DOCX/XLSX/PPTX → PDF /
+  渲染 / 转换 / 重算全部通过（prepare-runtime 与 afterPack 两次冒烟均通过）
+- `sha256sum -c SHA256SUMS`：5/5 通过；deb `Version: 0.3.0.rc.3-1`、
+  `Architecture: loong64`、`Installed-Size: 1489308`；
+  `runtime.json`：`desktopVersion=0.3.0-rc.3`、`node=24.22.3`、
+  `python=3.12.15`、`pnpm=11.28.5`。
+
+### 本次产物
+
+| 文件 | 大小 (B) | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.3.0.rc.3-1_loong64.deb` | 396,963,250 | `695efc3faccdc5129d54e10d3bd33b6be5392280afc81c5217c80beb8ae6e935` |
+| `deepseek-harness-0.3.0_rc.3-1-loong64.pkg.tar.zst` | 350,928,596 | `f4c1b4ec7e06f44bfc090d3a50b9ab73f4e554127e298bec561ff938eee9b1be` |
+| `deepseek-harness-0.3.0-rc.3-linux-loong64.tar.gz` | 445,381,335 | `ecdd76d82a67e04ab7879310415611c5d34e9521a8de23e526b98934e3186287` |
+| `deepseek-harness.desktop` | 288 | `37557123e839fe7099495f4738dcac66478a2fcc5c555ca698f32632f56c43eb` |
+| `install.sh` | 2,046 | `40e2bf471e8730f62fa3731ef3789f16a35de36beb97a119bbef8c72e772a816` |

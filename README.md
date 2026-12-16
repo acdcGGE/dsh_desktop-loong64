@@ -12,9 +12,9 @@
 
 ```bash
 # Debian / Deepin / UOS（GitHub 会把包名里的 ~ 规范成 .）
-sudo apt install ./deepseek-harness_0.2.2.rc.5-1_loong64.deb
+sudo apt install ./deepseek-harness_0.3.0.rc.3-1_loong64.deb
 # Arch Linux
-sudo pacman -U deepseek-harness-0.2.2_rc.5-1-loong64.pkg.tar.zst
+sudo pacman -U deepseek-harness-0.3.0_rc.3-1-loong64.pkg.tar.zst
 ```
 
 从旧版升级**直接装新版即可，不要先卸载**（rc.1 -2 起已修复升级后打不开的 `postrm` 缺陷）。用 `sha256sum -c SHA256SUMS` 校验。
@@ -42,7 +42,7 @@ sudo pacman -U deepseek-harness-0.2.2_rc.5-1-loong64.pkg.tar.zst
 ```bash
 git clone https://github.com/acdcGGE/dsh_desktop-loong64.git
 git clone https://github.com/deepseek-ai/deepseek-harness.git dsh
-cd dsh && git checkout dsh-v0.3.0-rc.2 && cd ..
+cd dsh && git checkout dsh-v0.3.0-rc.3 && cd ..
 
 cd dsh_desktop-loong64
 ./setup-toolchain.sh                 # Node 24 + pnpm 11，幂等
@@ -104,7 +104,7 @@ python3 prime-runtime-cache.py
 ## 补充补丁
 
 `apply-adaption.sh`（类型/目标登记）与 `apply-adaption-0.3.sh`（0.3.x 增量）无法覆盖的部分，
-放在 `patches/dsh-0.3.0-rc.2-loong64-extra.patch`（内容与 rc.1 版相同，rc.2 上验证可干净应用），由 `apply-adaption-extra.sh` 按源码版本自动匹配并应用（`git apply`，已应用自动跳过；找不到对应版本补丁会报错退出，可用 `DSH_EXTRA_PATCH` 显式指定）：
+放在 `patches/dsh-0.3.0-rc.{1,2,3}-loong64-extra.patch`（内容相同，分别在对应 tag 上验证可干净应用），由 `apply-adaption-extra.sh` 按源码版本自动匹配并应用（`git apply`，已应用自动跳过；找不到对应版本补丁会报错退出，可用 `DSH_EXTRA_PATCH` 显式指定）：
 
 | 文件 | 作用 |
 | --- | --- |
@@ -129,6 +129,6 @@ git diff -- <files> > ../dsh_desktop-loong64/patches/dsh-<tag>-loong64-extra.pat
 
 ## 已验证
 
-上游 `dsh-v0.3.0-rc.2`（`3c8592f5417a`）· Electron 43.7.7（内嵌 Node 24.21.0）· 构建工具链 Node 24.22.3 + pnpm 11.28.5（对齐 rc.2 的 `engines.node ^24.22.3`）· 运行时 Node 24.22.3 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 原生 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过。历史记录见 `BUILD-RECORD.md`。
+上游 `dsh-v0.3.0-rc.3`（`181d6850adc0`）· Electron 43.7.7（内嵌 Node 24.21.0）· 构建工具链 Node 24.22.3 + pnpm 11.28.5 · 运行时 Node 24.22.3 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过。历史记录见 `BUILD-RECORD.md`。
 
 参考：[上游](https://github.com/deepseek-ai/deepseek-harness) · [loong64 Electron](https://github.com/darkyzhou/electron-loong64) · [龙芯 npm 镜像](https://registry.loongnix.cn:5873) · [loong64 Node](https://unofficial-builds.nodejs.org)
