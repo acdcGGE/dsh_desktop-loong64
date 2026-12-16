@@ -64,7 +64,18 @@ def locate_soname(soname):
     按行首第一个 token 精确匹配: 原先的 `soname in line` 子串判断会让
     libz.so.1 命中 libz.so.1.2.13 之类的行, 结果虽常相同但不可靠。
     """
-    out = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
+    ldconfig = shutil.which("ldconfig")
+    if not ldconfig:
+        for cand in ("/sbin/ldconfig", "/usr/sbin/ldconfig"):
+            if os.path.exists(cand):
+                ldconfig = cand
+                break
+    if not ldconfig:
+        return None
+    try:
+        out = subprocess.run([ldconfig, "-p"], capture_output=True, text=True).stdout
+    except OSError:
+        return None
     for line in out.splitlines():
         if "=>" not in line:
             continue
