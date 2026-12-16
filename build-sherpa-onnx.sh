@@ -11,6 +11,12 @@ NODE_BIN="${DSH_NODE_BIN:-$HERE/../toolchain/node/bin}"
 NODE="$NODE_BIN/node"
 NODE_HOME="$(cd "$NODE_BIN/.." && pwd)"
 
+# 幂等: 产物已齐全则跳过整个编译 (重跑 build.sh 时不重复耗时编译)
+if [[ -f "$DST/sherpa-onnx.node" && -f "$DST/libsherpa-onnx-c-api.so" && -f "$DST/libonnxruntime.so.1.21" ]]; then
+  echo "==> 已存在 sherpa-onnx 产物: $DST (跳过编译)"
+  exit 0
+fi
+
 echo "==> 检查依赖"
 for c in cmake make g++ curl; do command -v "$c" >/dev/null || { echo "缺少 $c" >&2; exit 1; }; done
 dpkg -s libonnxruntime-dev >/dev/null 2>&1 || { echo "缺少 libonnxruntime-dev: apt install libonnxruntime-dev" >&2; exit 1; }
