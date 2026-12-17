@@ -1,7 +1,11 @@
 package wailshell
 
 import (
+	"bytes"
 	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,6 +104,47 @@ func TestRunnerProfileSafeMode(t *testing.T) {
 	r.safeMode = true
 	if got := r.profile(); got != "mygo-safe" {
 		t.Fatalf("safe profile = %q, want mygo-safe", got)
+	}
+}
+
+func TestAboutPageLeadsWithTheLogoAndCentresText(t *testing.T) {
+	icon := []byte{0x89, 0x50, 0x4e, 0x47}
+	html := aboutPage(icon, "0.3.0-rc.3", "DeepSeek Harness 桌面客户端",
+		[][2]string{{"应用版本", "0.3.0-rc.3"}, {"DSH 版本", "0.3.0-rc.3"}}, "项目：acdcGGE/dsh_desktop-loong64")
+	logo := "data:image/png;base64," + base64.StdEncoding.EncodeToString(icon)
+	if !strings.Contains(html, logo) {
+		t.Fatal("about page carries no logo")
+	}
+	if strings.Index(html, logo) > strings.Index(html, "<div id=\"name\">") {
+		t.Fatal("about page logo is not the first body line")
+	}
+	if !strings.Contains(html, "text-align:center") {
+		t.Fatal("about page text is not centred")
+	}
+	for _, want := range []string{"dsh-mygo 0.3.0-rc.3", "应用版本：0.3.0-rc.3", "DSH 版本：0.3.0-rc.3", "项目：acdcGGE/dsh_desktop-loong64"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("about page is missing %q", want)
+		}
+	}
+}
+
+func TestAboutLogoShrinksUnderWebViewLimit(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 1024, 1024))
+	for y := 0; y < 1024; y++ {
+		for x := 0; x < 1024; x++ {
+			src.Set(x, y, color.RGBA{200, 60, 40, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	small, err := png.Decode(bytes.NewReader(aboutLogo(buf.Bytes())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := small.Bounds(); b.Dx() != aboutLogoSize || b.Dy() != aboutLogoSize {
+		t.Fatalf("about logo is %dx%d, want %d square", b.Dx(), b.Dy(), aboutLogoSize)
 	}
 }
 

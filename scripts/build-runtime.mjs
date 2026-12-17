@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildRuntimeBundle } from './runtime-bundle.mjs'
+import { applyUiTextPatch } from './runtime-ui-patch.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const runtimeDir = join(root, 'runtime')
@@ -28,6 +29,11 @@ if (!process.argv.includes('--skip-npm-install')) {
   })
   if (install.status !== 0) process.exit(install.status ?? 1)
 }
+
+// 文案补丁：「深度求索中」→「少女祈祷中」（与 dsh-patcher 1.1 相同范围）。
+const patched = await applyUiTextPatch(runtimeDir)
+for (const item of patched.changed) console.log(`UI patch: ${item.file} (${item.count})`)
+if (patched.already) console.log(`UI patch: ${patched.already} 个文件已是补丁后文案`)
 
 const result = await buildRuntimeBundle({
   runtimeDir,

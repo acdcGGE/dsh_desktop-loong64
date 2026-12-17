@@ -9,16 +9,20 @@
 package wailshell
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
+	"image"
+	"image/png"
 	"log"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -337,6 +341,7 @@ type hostRunner struct {
 	authenticated bool
 	catalog       *runtimes.CatalogRelease
 	catalogNote   string
+	about         *application.WebviewWindow
 
 	baseProfile string
 	safeMode    bool
@@ -661,8 +666,8 @@ func (r *hostRunner) menu() *application.Menu {
 	return menu
 }
 
-// showAbout raises an informational dialog with the shell and runtime versions.
-// The dialog carries the app icon so it matches the window and menubar.
+// showAbout opens the About window: the app logo in the title bar and as the
+// first line of the body, with every line of text centred below it.
 func (r *hostRunner) showAbout() {
 	node := ""
 	if r.cfg.Runtimes != nil {
@@ -670,23 +675,94 @@ func (r *hostRunner) showAbout() {
 			node = selected.Node
 		}
 	}
-	message := fmt.Sprintf(
-		"dsh-mygo %s\n\nDeepSeek Harness 桌面客户端\n\n"+
-			"应用版本：%s\n"+
-			"DSH 版本：%s\n"+
-			"Node 版本：%s\n"+
-			"协议版本：%d\n\n"+
-			"项目：%s",
-		version.App, version.App, version.DSH, node, version.Protocol, version.Repository,
-	)
-	about := r.app.Dialog.Info().
-		SetTitle("关于 dsh-mygo").
-		SetMessage(message)
-	if len(r.cfg.Icon) > 0 {
-		about.SetIcon(r.cfg.Icon)
+	page := aboutPage(r.cfg.Icon, version.App, "DeepSeek Harness 桌面客户端", [][2]string{
+		{"应用版本", version.App},
+		{"DSH 版本", version.DSH},
+		{"Node 版本", node},
+		{"协议版本", fmt.Sprintf("%d", version.Protocol)},
+	}, "项目："+version.Repository)
+	r.mu.Lock()
+	if about := r.about; about != nil {
+		r.mu.Unlock()
+		about.Show()
+		about.Focus()
+		return
 	}
-	about.AddButton("确定").SetAsDefault()
-	about.Show()
+	r.mu.Unlock()
+	about := r.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "关于 dsh-mygo",
+		Width:            420,
+		Height:           400,
+		DisableResize:    true,
+		HTML:             page,
+		BackgroundColour: application.NewRGB(15, 17, 21),
+		Linux:            application.LinuxWindow{Icon: r.cfg.Icon},
+	})
+	about.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		r.mu.Lock()
+		if r.about == about {
+			r.about = nil
+		}
+		r.mu.Unlock()
+	})
+	r.mu.Lock()
+	r.about = about
+	r.mu.Unlock()
+	about.Focus()
+}
+
+// aboutLogoSize is the pixel side of the logo embedded in the About page. The
+// full app icon can exceed WebView2's 2 MB NavigateToString limit once base64
+// encoded, so the page gets a small copy.
+const aboutLogoSize = 192
+
+// aboutLogo shrinks the app icon to aboutLogoSize square. Unreadable input is
+// returned unchanged so the page still shows something.
+func aboutLogo(icon []byte) []byte {
+	src, _, err := image.Decode(bytes.NewReader(icon))
+	if err != nil {
+		return icon
+	}
+	b := src.Bounds()
+	if b.Dx() <= aboutLogoSize && b.Dy() <= aboutLogoSize {
+		return icon
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, aboutLogoSize, aboutLogoSize))
+	for y := 0; y < aboutLogoSize; y++ {
+		sy := b.Min.Y + y*b.Dy()/aboutLogoSize
+		for x := 0; x < aboutLogoSize; x++ {
+			sx := b.Min.X + x*b.Dx()/aboutLogoSize
+			dst.Set(x, y, src.At(sx, sy))
+		}
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, dst); err != nil {
+		return icon
+	}
+	return out.Bytes()
+}
+
+// aboutPage is the self-contained document shown in the About window.
+func aboutPage(icon []byte, name, subtitle string, rows [][2]string, footer string) string {
+	logo := ""
+	if len(icon) > 0 {
+		logo = `<img id="logo" src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(aboutLogo(icon)) + `" alt="dsh-mygo">`
+	}
+	var details strings.Builder
+	for _, row := range rows {
+		fmt.Fprintf(&details, `<div>%s：%s</div>`, htmlEscape(row[0]), htmlEscape(row[1]))
+	}
+	page := `<!doctype html><html><head><meta charset="utf-8"><title>关于 dsh-mygo</title>
+<style>html,body{margin:0;height:100%;background:#0f1115;color:#c9d1d9;
+font:14px/1.7 "Segoe UI",system-ui,sans-serif}#b{height:100%;display:flex;align-items:center;
+justify-content:center;padding:24px;box-sizing:border-box;text-align:center}#m{display:flex;
+flex-direction:column;align-items:center;gap:4px;max-width:100%}#logo{width:96px;height:96px;
+border-radius:20px;margin-bottom:8px}#name{font-size:18px;font-weight:600;color:#e6edf3}
+#sub{color:#8b949e}#info{margin-top:12px}#info div{white-space:nowrap}
+#repo{margin-top:10px;color:#6e7681;font-size:12px}</style></head><body><div id="b"><div id="m">` +
+		logo + `<div id="name">` + htmlEscape("dsh-mygo "+name) + `</div><div id="sub">` + htmlEscape(subtitle) +
+		`</div><div id="info">` + details.String() + `</div><div id="repo">` + htmlEscape(footer) + `</div></div></div></body></html>`
+	return page
 }
 
 // confirmRemove deletes an installed runtime after a confirmation, including
