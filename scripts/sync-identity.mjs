@@ -102,7 +102,12 @@ export async function syncIdentity(root, { check = false } = {}) {
     const full = join(root, path)
     if (!existsSync(full)) continue
     const before = await readFile(full, 'utf8')
-    const after = await update(before)
+    // Preserve the file's line endings: Windows checkouts use CRLF, while
+    // JSON.stringify and the template literals above emit LF. Without this,
+    // --check reports a false drift on Windows runners.
+    const eol = before.includes('\r\n') ? '\r\n' : '\n'
+    const updated = await update(before)
+    const after = eol === '\r\n' ? updated.replace(/\r?\n/g, '\r\n') : updated
     if (after === before) continue
     changed.push(path)
     if (!check) await writeFile(full, after)

@@ -14,12 +14,12 @@ import (
 )
 
 const (
-	App             = "0.3.0-rc.3"
+	App             = "0.3.0-rc.5"
 	Identifier      = "com.acdcgge.dshmygo"
 	Protocol        = 1
-	DSH             = "0.3.0-rc.3"
+	DSH             = "0.3.0-rc.5"
 	Repository      = "acdcGGE/dsh_desktop-loong64"
-	AppMin          = "0.3.0-rc.3"
+	AppMin          = "0.3.0-rc.5"
 	AppMaxExclusive = "0.3.1"
 )
 
