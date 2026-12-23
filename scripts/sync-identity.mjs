@@ -35,6 +35,11 @@ function goConstants(version, appMin, appMaxExclusive, dsh, protocol) {
   ]
 }
 
+// The peer packages that track the DSH release version. Matching by prefix
+// would rewrite any future @deepseek-ai/dsh-* package that versions itself
+// independently, so only the packages known to follow DSH are listed here.
+const DSH_VERSIONED_PEERS = ['dsh-cmdline', 'dsh-tool-ask-user']
+
 function hostPackage(text, version, appMin, appMaxExclusive, dsh) {
   let next = text.replace(/\n  "version": "[^"]*",/, `\n  "version": "${version}",`)
   next = next.replace(/"engines": \{ "node": "[^"]*", "dsh": "[^"]*" \}/, `"engines": { "node": ">=24", "dsh": "${dsh}" }`)
@@ -42,7 +47,9 @@ function hostPackage(text, version, appMin, appMaxExclusive, dsh) {
     /"appCompatibility": \{ "min": "[^"]*", "maxExclusive": "[^"]*" \}/,
     `"appCompatibility": { "min": "${appMin}", "maxExclusive": "${appMaxExclusive}" }`,
   )
-  next = next.replace(/"@deepseek-ai\/(dsh[^"]*)": "[^"]*"/g, `"@deepseek-ai/$1": "${dsh}"`)
+  for (const name of DSH_VERSIONED_PEERS) {
+    next = next.replace(new RegExp(`"@deepseek-ai/${name}": "[^"]*"`, 'g'), `"@deepseek-ai/${name}": "${dsh}"`)
+  }
   return next
 }
 

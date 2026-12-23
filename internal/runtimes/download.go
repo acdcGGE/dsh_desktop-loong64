@@ -119,6 +119,9 @@ func (m *Manager) DownloadRuntime(ctx context.Context, release CatalogRelease, e
 	if asset.Digest != "" && strings.TrimPrefix(asset.Digest, "sha256:") != entry.SHA256 {
 		return "", fmt.Errorf("runtime asset digest does not match the catalog")
 	}
+	if err := m.validateURL(asset.URL); err != nil {
+		return "", err
+	}
 	directory := filepath.Join(m.Root, "downloads")
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return "", fmt.Errorf("create runtime download directory: %w", err)
@@ -283,10 +286,16 @@ func (m *Manager) validateURL(raw string) error {
 	if err != nil || parsed.Hostname() == "" {
 		return fmt.Errorf("invalid runtime download URL")
 	}
-	if parsed.Scheme == "https" && githubHosts[parsed.Hostname()] {
+	hostname := parsed.Hostname()
+	if parsed.Scheme == "https" && githubHosts[hostname] {
+		// GitHub release endpoints never use an explicit port; rejecting one
+		// keeps the allowlist bound to the real hosts.
+		if parsed.Port() != "" {
+			return fmt.Errorf("runtime download URL specifies a disallowed port")
+		}
 		return nil
 	}
-	if m.allowInsecure && (parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost") {
+	if m.allowInsecure && (hostname == "127.0.0.1" || hostname == "localhost") {
 		return nil
 	}
 	return fmt.Errorf("runtime download URL is not from the allowed release host")

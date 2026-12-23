@@ -2,6 +2,8 @@ package host
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,16 +17,43 @@ const WebPanelPrefix = "dsh web: "
 // WebPanelPatchName is the per-launch overlay handed to the private Host entry.
 const WebPanelPatchName = "web.patch.yml"
 
+// ValidateWebPanelURL checks that a surface URL reported on the Host's stderr
+// points at the local loopback server. The URL carries the session token, so a
+// forged line must never navigate the window to an external host.
+func ValidateWebPanelURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid web surface URL: %w", err)
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("web surface URL is not http or https")
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("web surface URL must not carry credentials")
+	}
+	hostname := parsed.Hostname()
+	ip := net.ParseIP(hostname)
+	if hostname != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("web surface URL is not on loopback")
+	}
+	return nil
+}
+
 // WebPanelURL extracts the first http URL from a Host stderr line, reporting
-// whether the line was the web surface's startup notice at all.
+// whether the line was the web surface's startup notice at all. An URL outside
+// loopback is rejected, since the URL carries the session token.
 func WebPanelURL(line string) (string, bool) {
 	if !strings.HasPrefix(line, WebPanelPrefix) {
 		return "", false
 	}
 	for _, field := range strings.Fields(line[len(WebPanelPrefix):]) {
-		if strings.HasPrefix(field, "http://") || strings.HasPrefix(field, "https://") {
-			return field, true
+		if !strings.HasPrefix(field, "http://") && !strings.HasPrefix(field, "https://") {
+			continue
 		}
+		if err := ValidateWebPanelURL(field); err != nil {
+			return "", false
+		}
+		return field, true
 	}
 	return "", false
 }

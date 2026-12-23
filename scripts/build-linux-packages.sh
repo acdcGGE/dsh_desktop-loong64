@@ -234,7 +234,8 @@ build_arch() { # rootfs parch ver_arch outfile
 for arch in ${ARCHES:-amd64 loong64}; do
   case "$arch" in
     amd64) pkg_arch=x86_64 ;;
-    *) pkg_arch=loong64 ;;
+    loong64) pkg_arch=loong64 ;;
+    *) echo "unsupported architecture: $arch" >&2; exit 1 ;;
   esac
 
   tarball=$(payload_for "$arch")

@@ -18,7 +18,6 @@ import (
 	"image"
 	"image/png"
 	"log"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -446,12 +445,9 @@ func (r *hostRunner) boot(launch host.Config) (string, int, <-chan error, error)
 	go func() { exited <- supervisor.WaitError() }()
 
 	wait := r.cfg.StartupTimeout
-	if wait > 15*time.Second {
-		wait = 15 * time.Second
-	}
 	select {
 	case surface := <-urls:
-		if _, err := url.Parse(surface); err != nil {
+		if err := host.ValidateWebPanelURL(surface); err != nil {
 			r.stop()
 			return "", gen, nil, fmt.Errorf("无法打开 Host 界面: %v", err)
 		}

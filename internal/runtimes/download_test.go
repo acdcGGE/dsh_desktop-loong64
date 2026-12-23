@@ -182,6 +182,30 @@ func TestFetchCatalogSkipsReleasesWithoutCatalog(t *testing.T) {
 	}
 }
 
+func TestValidateURLRejectsExplicitGitHubPort(t *testing.T) {
+	manager := NewManager(t.TempDir(), t.TempDir(), "owner/repo")
+	manager.allowInsecure = true
+	for _, raw := range []string{
+		"https://api.github.com/repos/owner/repo/releases",
+		"https://objects.githubusercontent.com/asset",
+		"http://127.0.0.1:12345/archive",
+	} {
+		if err := manager.validateURL(raw); err != nil {
+			t.Errorf("validateURL(%q) = %v, want nil", raw, err)
+		}
+	}
+	for _, raw := range []string{
+		"https://api.github.com:8443/repos/owner/repo/releases",
+		"https://github.com:443/owner/repo/releases/download/x",
+		"https://evil.example.com/asset",
+		"http://api.github.com/repos/owner/repo/releases",
+	} {
+		if err := manager.validateURL(raw); err == nil {
+			t.Errorf("validateURL(%q) accepted a disallowed URL", raw)
+		}
+	}
+}
+
 func serverURL(r *http.Request) string {
 	scheme := "http"
 	return scheme + "://" + r.Host

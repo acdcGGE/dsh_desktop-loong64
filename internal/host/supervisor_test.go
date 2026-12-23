@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -44,6 +45,9 @@ func helperProcess() {
 		case "kill":
 			select {}
 		case "exit":
+			os.Exit(0)
+		case "exit-after-stderr":
+			fmt.Fprintln(os.Stderr, "dsh web: http://127.0.0.1:3080/?token=final")
 			os.Exit(0)
 		}
 		params, _ := json.Marshal(map[string]any{"line": line})
@@ -121,6 +125,35 @@ func TestStopKillsUnresponsiveProcess(t *testing.T) {
 	case <-supervisor.Done():
 	case <-time.After(2 * time.Second):
 		t.Fatal("process still running after kill")
+	}
+}
+
+func TestStartDeliversFinalStderrLineOnFastExit(t *testing.T) {
+	var mu sync.Mutex
+	var lines []string
+	cfg := helperConfig()
+	cfg.OnStderr = func(line string) {
+		mu.Lock()
+		lines = append(lines, line)
+		mu.Unlock()
+	}
+	supervisor, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer func() { _ = supervisor.Stop(context.Background()) }()
+	if _, err := fmt.Fprintln(supervisor.Stdin(), "exit-after-stderr"); err != nil {
+		t.Fatalf("write stdin: %v", err)
+	}
+	select {
+	case <-supervisor.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("process did not exit")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(lines, "dsh web: http://127.0.0.1:3080/?token=final") {
+		t.Fatalf("final stderr line was lost: %v", lines)
 	}
 }
 

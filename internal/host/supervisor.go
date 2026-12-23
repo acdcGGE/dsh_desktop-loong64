@@ -55,8 +55,9 @@ type Supervisor struct {
 	// lines reach OnStderr even when a write is split across chunks.
 	stderrLine []byte
 
-	done    chan struct{}
-	waitErr error
+	done       chan struct{}
+	stderrDone chan struct{}
+	waitErr    error
 
 	stopOnce sync.Once
 	stopErr  error
@@ -86,14 +87,18 @@ func Start(ctx context.Context, config Config) (*Supervisor, error) {
 	if err != nil {
 		return nil, fmt.Errorf("host: stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, fmt.Errorf("host: stderr pipe: %w", err)
-	}
+	// Use an owned io.Pipe for stderr rather than cmd.StderrPipe: exec.Cmd.Wait
+	// closes StderrPipe's read end, which races with readStderr and can drop the
+	// last lines (including the Host's "dsh web: <url>" notice) on a fast exit.
+	// With an io.Pipe we close the write end only after Wait returns, so the
+	// reader always drains everything the Host wrote before observing EOF.
+	stderrRead, stderrWrite := io.Pipe()
+	cmd.Stderr = stderrWrite
 	closePipes := func() {
 		_ = stdin.Close()
 		_ = stdout.Close()
-		_ = stderr.Close()
+		_ = stderrRead.Close()
+		_ = stderrWrite.Close()
 	}
 	jobs, err := newProcessJob()
 	if err != nil {
@@ -107,6 +112,7 @@ func Start(ctx context.Context, config Config) (*Supervisor, error) {
 	}
 	if err := jobs.assign(cmd.Process); err != nil {
 		_ = cmd.Process.Kill()
+		_ = stderrWrite.Close()
 		_ = cmd.Wait()
 		jobs.close()
 		closePipes()
@@ -114,17 +120,20 @@ func Start(ctx context.Context, config Config) (*Supervisor, error) {
 	}
 
 	supervisor := &Supervisor{
-		config: config,
-		cmd:    cmd,
-		stdin:  stdin,
-		stdout: stdout,
-		stderr: stderr,
-		done:   make(chan struct{}),
-		job:    jobs,
+		config:     config,
+		cmd:        cmd,
+		stdin:      stdin,
+		stdout:     stdout,
+		stderr:     stderrRead,
+		done:       make(chan struct{}),
+		stderrDone: make(chan struct{}),
+		job:        jobs,
 	}
 	go supervisor.readStderr()
 	go func() {
 		supervisor.waitErr = cmd.Wait()
+		_ = stderrWrite.Close()
+		<-supervisor.stderrDone
 		// The host is gone; close the job so any descendants it left behind
 		// cannot outlive this supervisor.
 		supervisor.job.close()
@@ -204,6 +213,7 @@ func (s *Supervisor) Stop(ctx context.Context) error {
 }
 
 func (s *Supervisor) readStderr() {
+	defer close(s.stderrDone)
 	buffer := make([]byte, 32<<10)
 	for {
 		n, err := s.stderr.Read(buffer)
