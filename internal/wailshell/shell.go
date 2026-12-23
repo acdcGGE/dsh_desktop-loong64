@@ -198,7 +198,7 @@ func htmlEscape(value string) string {
 // the Wails run error; the Host is always stopped before returning.
 func Run(cfg Config) error {
 	applyProcessMemoryBudget()
-	applyLinuxThemeDefault()
+	linuxPalette := applyLinuxThemeDefault()
 	if cfg.StartupTimeout <= 0 {
 		cfg.StartupTimeout = 90 * time.Second
 	}
@@ -306,6 +306,7 @@ func Run(cfg Config) error {
 		Linux:            application.LinuxWindow{Menu: menu, Icon: cfg.Icon},
 	})
 	runner.window = window
+	installLinuxShellIntegration(window, cfg.logf, linuxPalette)
 	if initialExit != nil {
 		runner.watchExit(initialGen, initialExit)
 	}
