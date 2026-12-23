@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,35 @@ func TestProcessMemoryBudgetDefaultsAndOverride(t *testing.T) {
 	}
 	if got := os.Getenv("GSK_RENDERER"); got != "ngl" {
 		t.Fatalf("explicit GSK_RENDERER was overwritten: %q", got)
+	}
+}
+
+func TestLinuxThemeDefaultAndOverride(t *testing.T) {
+	previous, present := os.LookupEnv("GTK_THEME")
+	t.Cleanup(func() {
+		if present {
+			_ = os.Setenv("GTK_THEME", previous)
+		} else {
+			_ = os.Unsetenv("GTK_THEME")
+		}
+	})
+
+	_ = os.Unsetenv("GTK_THEME")
+	applyLinuxThemeDefault()
+	if runtime.GOOS == "linux" {
+		if got := os.Getenv("GTK_THEME"); got != "Adwaita-dark" {
+			t.Fatalf("GTK_THEME = %q, want Adwaita-dark", got)
+		}
+	} else if got, ok := os.LookupEnv("GTK_THEME"); ok {
+		t.Fatalf("non-Linux set GTK_THEME = %q", got)
+	}
+
+	if err := os.Setenv("GTK_THEME", "Adwaita"); err != nil {
+		t.Fatal(err)
+	}
+	applyLinuxThemeDefault()
+	if got := os.Getenv("GTK_THEME"); got != "Adwaita" {
+		t.Fatalf("explicit GTK_THEME was overwritten: %q", got)
 	}
 }
 
