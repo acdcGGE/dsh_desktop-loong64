@@ -1,4 +1,5 @@
-// Applies the 「深度求索中」→「少女祈祷中」 UI text patch to the DSH runtime.
+// Applies the 「深度求索中」→「少女祈祷中」 UI text patch to the DSH runtime,
+// including the English copy: "Deep diving" → "Girl praying".
 // Only the client bundles that ship display copy are touched:
 //   - @deepseek-ai/dsh-client-ui-chat/lib/client.js  (chat.deepDiving / chat.deepDivingFor)
 //   - @deepseek-ai/dsh-orb/.../transcript-model.js   (thinking renderer)
@@ -8,12 +9,14 @@ import { join } from 'node:path'
 
 export const FROM = '深度求索中'
 export const TO = '少女祈祷中'
+export const FROM_EN = 'Deep diving'
+export const TO_EN = 'Girl praying'
 const TARGET_SUFFIXES = [
   'dsh-client-ui-chat/lib/client.js',
   'dsh-orb/dist/helper/assets/transcript-model.js',
 ]
 const SKIN_OLD = '/^(深度求索中|Deep diving)/i'
-const SKIN_NEW = '/^(深度求索中|少女祈祷中|Deep diving)/i'
+const SKIN_NEW = '/^(深度求索中|少女祈祷中|Deep diving|Girl praying)/i'
 
 async function walkJs(dir, out = []) {
   let entries
@@ -38,12 +41,13 @@ export async function applyUiTextPatch(runtimeDir) {
     const normalized = file.replaceAll('\\', '/')
     const text = await readFile(file, 'utf8')
     if (TARGET_SUFFIXES.some((suffix) => normalized.endsWith(suffix))) {
-      const count = text.split(FROM).length - 1
+      const count = text.split(FROM).length - 1 + (text.split(FROM_EN).length - 1)
       if (count === 0) {
-        if (text.includes(TO)) already += 1
+        if (text.includes(TO) || text.includes(TO_EN)) already += 1
         continue
       }
-      await writeFile(file, text.split(FROM).join(TO), 'utf8')
+      const next = text.split(FROM).join(TO).split(FROM_EN).join(TO_EN)
+      await writeFile(file, next, 'utf8')
       changed.push({ file: normalized, count })
     } else if (/skins\/verdandi\/hooks\.mjs$/i.test(normalized)) {
       if (!text.includes(SKIN_OLD)) continue
@@ -52,7 +56,7 @@ export async function applyUiTextPatch(runtimeDir) {
     }
   }
   if (changed.length === 0 && already === 0) {
-    throw new Error(`UI text patch found no "${FROM}" under ${modules}`)
+    throw new Error(`UI text patch found no "${FROM}" or "${FROM_EN}" under ${modules}`)
   }
   return { changed, already }
 }
