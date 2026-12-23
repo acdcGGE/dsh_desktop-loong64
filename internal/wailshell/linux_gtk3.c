@@ -6,26 +6,60 @@
 #include "_cgo_export.h"
 
 static GtkCssProvider *shell_css_provider = NULL;
+static char *shell_dark_css = NULL;
+static char *shell_light_css = NULL;
+static gboolean shell_palette_enabled = FALSE;
+static gboolean shell_theme_applied = FALSE;
+static gboolean shell_theme_dark = TRUE;
 
-static void apply_shell_css(const char *css) {
-    if (css == NULL || *css == '\0' || shell_css_provider != NULL) {
+static void load_shell_css(const char *css) {
+    if (css == NULL || *css == '\0') {
         return;
     }
     GdkScreen *screen = gdk_screen_get_default();
     if (screen == NULL) {
         return;
     }
-    shell_css_provider = gtk_css_provider_new();
+    if (shell_css_provider == NULL) {
+        shell_css_provider = gtk_css_provider_new();
+        gtk_style_context_add_provider_for_screen(
+            screen,
+            GTK_STYLE_PROVIDER(shell_css_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_USER);
+    }
     GError *error = NULL;
     gtk_css_provider_load_from_data(shell_css_provider, css, -1, &error);
     if (error != NULL) {
         g_warning("dsh-mygo shell css: %s", error->message);
         g_error_free(error);
     }
-    gtk_style_context_add_provider_for_screen(
-        screen,
-        GTK_STYLE_PROVIDER(shell_css_provider),
-        GTK_STYLE_PROVIDER_PRIORITY_USER);
+}
+
+// apply_shell_theme switches the native chrome between the dark and light
+// palette. The base GTK theme variant is switched together with the provider
+// so widgets the palette does not cover (entries, scrollbars, file choosers)
+// follow the same scheme. GTK_THEME must not be set for this to take effect;
+// when the caller sets it, apply_palette is false and GTK keeps full control.
+static void apply_shell_theme(gboolean dark, gboolean notify) {
+    if (!shell_palette_enabled) {
+        return;
+    }
+    if (shell_theme_applied && shell_theme_dark == dark) {
+        return;
+    }
+    shell_theme_applied = TRUE;
+    shell_theme_dark = dark;
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings != NULL) {
+        g_object_set(settings,
+                     "gtk-theme-name", "Adwaita",
+                     "gtk-application-prefer-dark-theme", dark,
+                     NULL);
+    }
+    load_shell_css(dark ? shell_dark_css : shell_light_css);
+    if (notify) {
+        dshLinuxThemeChanged((char *)(dark ? "dark" : "light"));
+    }
 }
 
 static void open_uri(const char *uri) {
@@ -110,6 +144,54 @@ static gboolean main_decide_policy(WebKitWebView *webview, WebKitPolicyDecision 
     return FALSE;
 }
 
+// The page reports its resolved scheme ("light" or "dark") from the bridge
+// script whenever the Host theme changes.
+static void shell_theme_message(WebKitUserContentManager *manager, WebKitJavascriptResult *result,
+                                gpointer user_data) {
+    if (result == NULL || !shell_palette_enabled) {
+        return;
+    }
+    JSCValue *value = webkit_javascript_result_get_js_value(result);
+    if (value == NULL || !jsc_value_is_string(value)) {
+        return;
+    }
+    char *scheme = jsc_value_to_string(value);
+    if (scheme != NULL) {
+        if (g_strcmp0(scheme, "dark") == 0) {
+            apply_shell_theme(TRUE, TRUE);
+        } else if (g_strcmp0(scheme, "light") == 0) {
+            apply_shell_theme(FALSE, TRUE);
+        }
+        g_free(scheme);
+    }
+}
+
+// install_theme_bridge watches the Host's theme attributes through a user
+// script plus one evaluation against the current document. Future navigations
+// get the script from the content manager; the evaluation covers a document
+// that finished loading before the shell attached.
+static void install_theme_bridge(WebKitWebView *webview, const char *theme_js) {
+    if (theme_js == NULL || *theme_js == '\0') {
+        return;
+    }
+    WebKitUserContentManager *manager = webkit_web_view_get_user_content_manager(webview);
+    if (manager == NULL) {
+        return;
+    }
+    webkit_user_content_manager_register_script_message_handler(manager, "dshTheme");
+    g_signal_connect(manager, "script-message-received::dshTheme",
+                     G_CALLBACK(shell_theme_message), NULL);
+    WebKitUserScript *script = webkit_user_script_new(
+        theme_js,
+        WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END,
+        NULL,
+        NULL);
+    webkit_user_content_manager_add_script(manager, script);
+    webkit_user_script_unref(script);
+    webkit_web_view_evaluate_javascript(webview, theme_js, -1, NULL, NULL, NULL, NULL, NULL);
+}
+
 static WebKitWebView *find_web_view(GtkWidget *widget) {
     if (widget == NULL) {
         return NULL;
@@ -131,9 +213,15 @@ static WebKitWebView *find_web_view(GtkWidget *widget) {
     return NULL;
 }
 
-int dshLinuxInstallShell(GtkWindow *window, const char *css, int apply_palette) {
+int dshLinuxInstallShell(GtkWindow *window, const char *dark_css, const char *light_css,
+                         const char *theme_js, int apply_palette) {
     if (apply_palette) {
-        apply_shell_css(css);
+        shell_palette_enabled = TRUE;
+        g_free(shell_dark_css);
+        shell_dark_css = g_strdup(dark_css);
+        g_free(shell_light_css);
+        shell_light_css = g_strdup(light_css);
+        apply_shell_theme(TRUE, FALSE);
     }
     if (window == NULL) {
         return 0;
@@ -148,5 +236,8 @@ int dshLinuxInstallShell(GtkWindow *window, const char *css, int apply_palette) 
     g_object_set_data(G_OBJECT(webview), "dsh-linux-shell-hooks", GINT_TO_POINTER(1));
     g_signal_connect(webview, "create", G_CALLBACK(main_create), NULL);
     g_signal_connect(webview, "decide-policy", G_CALLBACK(main_decide_policy), NULL);
+    if (apply_palette) {
+        install_theme_bridge(webview, theme_js);
+    }
     return 1;
 }

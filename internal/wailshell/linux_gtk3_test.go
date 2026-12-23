@@ -64,10 +64,34 @@ func TestOpenLinuxExternalURLUsesOpenerOnlyForHTTP(t *testing.T) {
 	}
 }
 
-func TestLinuxShellPaletteMatchesHostUI(t *testing.T) {
-	for _, needle := range []string{"menubar", "menu menuitem", "#0f1115", "#2c2c2e", "#3a3a3d", "#e6e6e9"} {
-		if !strings.Contains(linuxShellPaletteCSS, needle) {
-			t.Fatalf("palette CSS is missing %q", needle)
+func TestLinuxShellPalettesMatchHostUI(t *testing.T) {
+	dark := []string{"menubar", "menu menuitem", "#0f1115", "#2c2c2e", "#3a3a3d", "#e6e6e9"}
+	for _, needle := range dark {
+		if !strings.Contains(linuxShellDarkPaletteCSS, needle) {
+			t.Fatalf("dark palette CSS is missing %q", needle)
+		}
+	}
+	light := []string{"menubar", "menu menuitem", "#ffffff", "#1b1b1c", "#ebeef2", "#d5d9e0"}
+	for _, needle := range light {
+		if !strings.Contains(linuxShellLightPaletteCSS, needle) {
+			t.Fatalf("light palette CSS is missing %q", needle)
+		}
+	}
+	if strings.Contains(linuxShellLightPaletteCSS, "#0f1115") || strings.Contains(linuxShellDarkPaletteCSS, "#ebeef2") {
+		t.Fatal("palette CSS constants appear to be swapped")
+	}
+}
+
+func TestLinuxShellThemeBridgeWatchesHostThemeSignals(t *testing.T) {
+	for _, needle := range []string{
+		"data-ds-dark-theme",
+		"data-ds-theme-source",
+		"style.colorScheme",
+		"MutationObserver",
+		"messageHandlers.dshTheme",
+	} {
+		if !strings.Contains(linuxShellThemeBridgeJS, needle) {
+			t.Fatalf("theme bridge script is missing %q", needle)
 		}
 	}
 }

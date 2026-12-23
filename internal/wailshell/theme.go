@@ -6,24 +6,19 @@ import (
 )
 
 // The shell paints its window background #0f1115 (BackgroundColour in
-// shell.go), and its loading/failure pages use the same dark tone. On Linux the
-// native GTK menu bar is transparent over that background and takes its label
-// color from the system GTK theme. With a light theme (for example Adwaita)
-// the labels render dark gray on near-black and disappear — the "界面" menu
-// item becomes unreadable. Default GTK to its dark variant so menu labels stay
-// legible against the dark window; an explicit GTK_THEME from the caller still
-// wins.
+// shell.go) and styles the Linux GTK chrome (menu bar, menus, dialogs) to match
+// the Host UI. An explicit GTK_THEME from the caller owns the GTK colors, so
+// the shell then leaves the native theme alone and reports false.
 //
-// It reports whether the shell chose the default itself; only then does the
-// Linux integration apply the app-matched dark palette, so an explicit user
-// theme keeps its own colors.
-func applyLinuxThemeDefault() bool {
+// The theme is deliberately not pinned through GTK_THEME: that variable freezes
+// the GTK theme for the whole process, so the menubar could not follow the app
+// when the user switches between light and dark at runtime. Instead the GTK
+// integration starts on Adwaita's dark variant and switches the variant and
+// the matching palette whenever the Host page publishes its resolved scheme.
+func linuxShellOwnsTheme() bool {
 	if runtime.GOOS != "linux" {
 		return false
 	}
-	if _, ok := os.LookupEnv("GTK_THEME"); ok {
-		return false
-	}
-	_ = os.Setenv("GTK_THEME", "Adwaita-dark")
-	return true
+	_, override := os.LookupEnv("GTK_THEME")
+	return !override
 }

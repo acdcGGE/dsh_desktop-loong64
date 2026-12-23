@@ -5,7 +5,7 @@ package wailshell
 /*
 #cgo pkg-config: gtk+-3.0 webkit2gtk-4.1
 #include <gtk/gtk.h>
-int dshLinuxInstallShell(GtkWindow *window, const char *css, int apply_palette);
+int dshLinuxInstallShell(GtkWindow *window, const char *dark_css, const char *light_css, const char *theme_js, int apply_palette);
 */
 import "C"
 
@@ -22,12 +22,14 @@ import (
 	"dsh-mygo/internal/platform"
 )
 
-// linuxShellPaletteCSS matches the native GTK chrome (menu bar, menus, dialogs)
-// to the application's neutral dark palette seen in the Host UI: window
-// #0f1115, surfaces #2c2c2e, borders #3a3a3d, text #e6e6e9. GTK still uses
-// Adwaita-dark as its base so widget behavior stays intact, but the colors no
-// longer drift toward Adwaita's bluish dark grays.
-const linuxShellPaletteCSS = `
+// The shell styles GTK chrome with its own palette so the menu bar, menus and
+// dialogs match the Host UI in both themes. Both palettes use the Host's
+// neutral-bluish tokens: dark keeps the window's #0f1115 background with
+// #e6e6e9 labels on #242426/#2c2c2e surfaces; light uses #ffffff surfaces,
+// #1b1b1c labels and #ebeef2 hover fills. The base GTK theme is switched
+// between Adwaita's light and dark variants alongside these colors so widgets
+// the palette does not mention stay consistent too.
+const linuxShellDarkPaletteCSS = `
 menubar {
   background-color: #0f1115;
   background-image: none;
@@ -114,6 +116,152 @@ dialog button:hover {
 }
 `
 
+const linuxShellLightPaletteCSS = `
+menubar {
+  background-color: #ffffff;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  padding: 0 6px;
+  min-height: 30px;
+}
+menubar > menuitem {
+  color: #1b1b1c;
+  padding: 5px 10px;
+  margin: 3px 1px;
+  border-radius: 4px;
+}
+menubar > menuitem:hover {
+  background-color: #ebeef2;
+  color: #0f0f0f;
+}
+menubar > menuitem:disabled {
+  color: #979da6;
+}
+menu, .menu,
+popover, popover.background {
+  background-color: #ffffff;
+  background-image: none;
+  color: #1b1b1c;
+  border: 1px solid #d5d9e0;
+  border-radius: 6px;
+  padding: 4px;
+}
+menu menuitem {
+  color: #1b1b1c;
+  padding: 6px 12px;
+  border-radius: 4px;
+}
+menu menuitem:hover {
+  background-color: #ebeef2;
+  color: #0f0f0f;
+}
+menu menuitem:disabled {
+  color: #979da6;
+}
+menu menuitem accelerator {
+  color: #6e7378;
+}
+menu separator {
+  background-color: #e1e5ee;
+  min-height: 1px;
+  margin: 4px 6px;
+}
+popover modelbutton {
+  color: #1b1b1c;
+}
+popover modelbutton:hover {
+  background-color: #ebeef2;
+  color: #0f0f0f;
+}
+tooltip, tooltip.background {
+  background-color: #ffffff;
+  color: #1b1b1c;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+}
+dialog, dialog.background {
+  background-color: #f5f7fa;
+  color: #1b1b1c;
+}
+dialog headerbar, dialog .titlebar {
+  background-color: #ffffff;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  color: #1b1b1c;
+}
+dialog button {
+  background-image: none;
+  background-color: #ffffff;
+  color: #1b1b1c;
+  border: 1px solid #d5d9e0;
+  box-shadow: none;
+}
+dialog button:hover {
+  background-color: #ebeef2;
+}
+`
+
+// linuxShellThemeBridgeJS runs inside the Host page (as a WebKit user script
+// and once against the already-loaded document). The Host publishes its
+// resolved scheme on <html> (inline color-scheme set by the theme presenter,
+// plus data-ds-theme-source and body[data-ds-dark-theme]); watching those
+// attributes lets the native GTK chrome follow light/dark switches without
+// polling or touching Host state.
+const linuxShellThemeBridgeJS = `(function () {
+  if (window.__dshShellThemeBridge) {
+    window.__dshShellThemeBridge.refresh();
+    return;
+  }
+  var last = '';
+  function readScheme() {
+    var root = document.documentElement;
+    if (!root) return '';
+    var inline = (root.style.colorScheme || '').trim();
+    if (inline === 'light' || inline === 'dark') return inline;
+    var body = document.body;
+    if (body && body.hasAttribute('data-ds-dark-theme')) return 'dark';
+    var source = root.getAttribute('data-ds-theme-source');
+    if (source === 'light' || source === 'dark') return source;
+    var computed = '';
+    try {
+      computed = getComputedStyle(root).colorScheme || '';
+    } catch (e) {}
+    if (computed.indexOf('dark') >= 0 && computed.indexOf('light') < 0) return 'dark';
+    if (computed.indexOf('light') >= 0 && computed.indexOf('dark') < 0) return 'light';
+    try {
+      if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+    } catch (e) {}
+    return '';
+  }
+  function send() {
+    var scheme = readScheme();
+    if (!scheme || scheme === last) return;
+    last = scheme;
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dshTheme) {
+        window.webkit.messageHandlers.dshTheme.postMessage(scheme);
+      }
+    } catch (e) {}
+  }
+  var root = document.documentElement;
+  var observer = new MutationObserver(send);
+  observer.observe(root, { attributes: true, attributeFilter: ['style', 'data-ds-theme-source'] });
+  if (document.body) {
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
+  }
+  try {
+    if (window.matchMedia) {
+      var media = matchMedia('(prefers-color-scheme: dark)');
+      if (media.addEventListener) media.addEventListener('change', send);
+      else if (media.addListener) media.addListener(send);
+    }
+  } catch (e) {}
+  window.__dshShellThemeBridge = { refresh: send, observer: observer };
+  send();
+})();`
+
 var (
 	linuxShellLogMu sync.Mutex
 	linuxShellLogf  = func(format string, args ...any) { _ = fmt.Sprintf(format, args...) }
@@ -167,6 +315,14 @@ func dshLinuxOpenExternal(uri *C.char) {
 	_ = openLinuxExternalURL(C.GoString(uri))
 }
 
+//export dshLinuxThemeChanged
+func dshLinuxThemeChanged(scheme *C.char) {
+	if scheme == nil {
+		return
+	}
+	logLinuxShell("wails shell: GTK theme switched to %s", C.GoString(scheme))
+}
+
 // installLinuxShellIntegration attaches the shell's native integrations to the
 // GTK window once Wails has created it: menu/popup colors that match the app
 // palette, and new-window handling that opens links in the system browser.
@@ -194,13 +350,17 @@ func installLinuxShellIntegration(window *application.WebviewWindow, logf func(s
 			return
 		}
 		application.InvokeSync(func() {
-			css := C.CString(linuxShellPaletteCSS)
-			defer C.free(unsafe.Pointer(css))
+			darkCSS := C.CString(linuxShellDarkPaletteCSS)
+			defer C.free(unsafe.Pointer(darkCSS))
+			lightCSS := C.CString(linuxShellLightPaletteCSS)
+			defer C.free(unsafe.Pointer(lightCSS))
+			themeJS := C.CString(linuxShellThemeBridgeJS)
+			defer C.free(unsafe.Pointer(themeJS))
 			apply := C.int(0)
 			if applyPalette {
 				apply = 1
 			}
-			if C.dshLinuxInstallShell((*C.GtkWindow)(native), css, apply) == 0 {
+			if C.dshLinuxInstallShell((*C.GtkWindow)(native), darkCSS, lightCSS, themeJS, apply) == 0 {
 				logLinuxShell("wails shell: GTK integration: web view not found")
 			}
 		})

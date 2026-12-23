@@ -61,7 +61,7 @@ func TestProcessMemoryBudgetDefaultsAndOverride(t *testing.T) {
 	}
 }
 
-func TestLinuxThemeDefaultAndOverride(t *testing.T) {
+func TestLinuxShellOwnsThemeUnlessGTKThemeIsSet(t *testing.T) {
 	previous, present := os.LookupEnv("GTK_THEME")
 	t.Cleanup(func() {
 		if present {
@@ -72,19 +72,19 @@ func TestLinuxThemeDefaultAndOverride(t *testing.T) {
 	})
 
 	_ = os.Unsetenv("GTK_THEME")
-	applyLinuxThemeDefault()
-	if runtime.GOOS == "linux" {
-		if got := os.Getenv("GTK_THEME"); got != "Adwaita-dark" {
-			t.Fatalf("GTK_THEME = %q, want Adwaita-dark", got)
-		}
-	} else if got, ok := os.LookupEnv("GTK_THEME"); ok {
-		t.Fatalf("non-Linux set GTK_THEME = %q", got)
+	if got := linuxShellOwnsTheme(); got != (runtime.GOOS == "linux") {
+		t.Fatalf("linuxShellOwnsTheme() = %v on %s, want %v", got, runtime.GOOS, runtime.GOOS == "linux")
+	}
+	if got, ok := os.LookupEnv("GTK_THEME"); ok {
+		t.Fatalf("linuxShellOwnsTheme set GTK_THEME = %q", got)
 	}
 
 	if err := os.Setenv("GTK_THEME", "Adwaita"); err != nil {
 		t.Fatal(err)
 	}
-	applyLinuxThemeDefault()
+	if linuxShellOwnsTheme() {
+		t.Fatal("explicit GTK_THEME must keep ownership of the native theme")
+	}
 	if got := os.Getenv("GTK_THEME"); got != "Adwaita" {
 		t.Fatalf("explicit GTK_THEME was overwritten: %q", got)
 	}
