@@ -104,7 +104,9 @@ python3 prime-runtime-cache.py
 ## 补充补丁
 
 `apply-adaption.sh`（类型/目标登记）与 `apply-adaption-0.3.sh`（0.3.x 增量）无法覆盖的部分，
-放在 `patches/dsh-0.3.0-rc.{1,2,3}-loong64-extra.patch`（内容相同，分别在对应 tag 上验证可干净应用），由 `apply-adaption-extra.sh` 按源码版本自动匹配并应用（`git apply`，已应用自动跳过；找不到对应版本补丁会报错退出，可用 `DSH_EXTRA_PATCH` 显式指定）：
+放在 `patches/dsh-0.3.0-rc.{1,2,3}-loong64-extra.patch`（内容相同，分别在对应 tag 上验证可干净应用），
+`rc.5` 的 `patches/dsh-0.3.0-rc.5-loong64-extra.patch` 在 rc.3 基础上额外并入 wails-shell 的**文案补丁**。
+由 `apply-adaption-extra.sh` 按源码版本自动匹配并应用（`git apply`，已应用自动跳过；找不到对应版本补丁会报错退出，可用 `DSH_EXTRA_PATCH` 显式指定）：
 
 | 文件 | 作用 |
 | --- | --- |
@@ -116,6 +118,7 @@ python3 prime-runtime-cache.py
 | `apps/desktop-publisher/*`、`retain-desktop-ci.ts` | 发布/回滚/摘要的 target 联合类型与 AppImage 命名 |
 | `runtime-patch-policy.ts`、`pnpm-workspace.yaml` | `node-addon-native-custom-loader` 0.1.10 |
 | `python/sdk-runtime/platforms.json` | `linux-loong64` 运行时标签 |
+| `packages/client/ui-chat/src/client/locale.ts` | wails-shell 文案补丁：`深度求索中` → `少女祈祷中`，`Deep diving` → `Girl praying`（rc.5 起） |
 
 上游换 tag 后补丁会失配，重新生成：
 
@@ -129,6 +132,6 @@ git diff -- <files> > ../dsh_desktop-loong64/patches/dsh-<tag>-loong64-extra.pat
 
 ## 已验证
 
-上游 `dsh-v0.3.0-rc.3`（`181d6850adc0`）· Electron 43.7.7（内嵌 Node 24.21.0）· 构建工具链 Node 24.22.3 + pnpm 11.28.5 · 运行时 Node 24.22.3 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过。历史记录见 `BUILD-RECORD.md`。
+上游 `dsh-v0.3.0-rc.5`（`42235f1263a2`）· Electron 43.7.7（内嵌 Node 24.21.0）· 构建工具链 Node 24.22.3 + pnpm 11.28.5 · 运行时 Node 24.22.3 · Python 3.12.15（numpy / pandas / Pillow / lxml loong64 wheel）· glibc ≥ 2.38。deb / pkg / tar.gz 全流程 EXIT=0，`package-desktop.sh` 的 Office 往返与 CLI 插件冒烟通过；`app.asar` 内文案已为「少女祈祷中 / Girl praying」。历史记录见 `BUILD-RECORD.md`。
 
 参考：[上游](https://github.com/deepseek-ai/deepseek-harness) · [loong64 Electron](https://github.com/darkyzhou/electron-loong64) · [龙芯 npm 镜像](https://registry.loongnix.cn:5873) · [loong64 Node](https://unofficial-builds.nodejs.org)

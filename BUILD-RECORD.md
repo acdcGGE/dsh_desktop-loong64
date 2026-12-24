@@ -536,3 +536,49 @@ Electron 43.7.7。
 | `deepseek-harness-0.3.0-rc.3-linux-loong64.tar.gz` | 445,381,335 | `ecdd76d82a67e04ab7879310415611c5d34e9521a8de23e526b98934e3186287` |
 | `deepseek-harness.desktop` | 288 | `37557123e839fe7099495f4738dcac66478a2fcc5c555ca698f32632f56c43eb` |
 | `install.sh` | 2,046 | `40e2bf471e8730f62fa3731ef3789f16a35de36beb97a119bbef8c72e772a816` |
+
+---
+
+## 2026-12-24：构建 `dsh-v0.3.0-rc.5`（loong64，含 wails-shell 文案补丁）
+
+上游 `deepseek-ai/deepseek-harness` tag `dsh-v0.3.0-rc.5`（`42235f1263a2e7bd2e07617d27f498dcbb77a261`，
+2026-12-23），实机 Deepin 25 / loongarch64 / glibc 2.38，工具链 Node 24.22.3 + pnpm 11.28.5，
+Electron 43.7.7（内嵌 Node 24.21.0）。
+
+### 适配与文案补丁
+
+- `apply-adaption.sh`、`apply-adaption-0.3.sh` 对 rc.5 全部干净应用（0 项失配）。
+- `patches/dsh-0.3.0-rc.5-loong64-extra.patch`：rc.3 版 extra 补丁 13 个文件锚点在 rc.5 未变，
+  在 rc.3 内容基础上追加 **wails-shell 文案补丁**（移植自 wails-shell 分支
+  `scripts/runtime-ui-patch.mjs` 的文案改动，Electron 版落在 `locale.ts` 源码层）：
+  - `packages/client/ui-chat/src/client/locale.ts`：
+    `深度求索中` → `少女祈祷中`（zh 2 处）、`Deep diving` → `Girl praying`（en 2 处）。
+  - wails-shell 运行时补丁中另外两处（`dsh-orb` 的 `transcript-model.js`、`skins/verdandi/hooks.mjs`）
+    在 Electron 版 runtime 中不存在，无需处理。
+- 本次 `sync-upstream.sh --apply` 的 `[1/11] git fetch --tags` 经 `gh-proxy` 拉取全量 tag 超时，
+  改为手工完成第 1~4 步（checkout rc.5、apply-adaption / 0.3 / extra、`update-runtime-lock.sh`），
+  再以 `./sync-upstream.sh --apply --from 6 --tag dsh-v0.3.0-rc.5 --yes --with-tarball` 续跑；
+  `build-node-addon.sh` 手动单独执行（landlock-run / system.node 均生成）。
+
+### 验证
+
+- `apply-adaption.sh` / `apply-adaption-0.3.sh` / `apply-adaption-extra.sh`：✅（extra 逆向检查通过）
+- `build-node-addon.sh` / `build-node-pty.sh`：✅（pty.node 78,472 字节）
+- `install-loong64-bindings.py`：新装 0、已存在 36、loongnix 缺失 6（非致命，清单同 rc.3）
+- `package-desktop.sh`：prepare-runtime / afterPack 两次冒烟通过；
+  pty/koffi/sharp/html/pnpm/grep/glob 均 true；CLI 离线插件安装移除、Office 技能加载通过
+- 文案校验（`app.asar` 内计数）：`少女祈祷中` 4、`Girl praying` 4、`深度求索中` 0；
+  残留 `Deep diving` 1 处为打包内的文档/规范文本，非界面文案
+- `sha256sum -c SHA256SUMS`：5/5 通过；deb `Version: 0.3.0.rc.5-1`、`Architecture: loong64`、
+  `Installed-Size: 1489488`；pkg `zstd -t` 通过；tar.gz `gzip -t` 通过；
+  `runtime.json`：`desktopVersion=0.3.0-rc.5`、`node=24.22.3`、`python=3.12.15`、`pnpm=11.28.5`。
+
+### 本次产物
+
+| 文件 | 大小 (B) | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.3.0.rc.5-1_loong64.deb` | 396,975,674 | `b616297db3a290cfcdaa5a863837e5c77d3beb9e0d344ccfba42467f311e4e4d` |
+| `deepseek-harness-0.3.0_rc.5-1-loong64.pkg.tar.zst` | 350,988,408 | `cf4c7711bac6ee1c7f6bfd571850b57a629d919632d2a481d57336c1f550e273` |
+| `deepseek-harness-0.3.0-rc.5-linux-loong64.tar.gz` | 445,409,324 | `1a82a1bbc4f47d7a98d68b735d797e6d62b4a98a2726eadfc3ea4fa463327189` |
+| `deepseek-harness.desktop` | 288 | `37557123e839fe7099495f4738dcac66478a2fcc5c555ca698f32632f56c43eb` |
+| `install.sh` | 2,046 | `40e2bf471e8730f62fa3731ef3789f16a35de36beb97a119bbef8c72e772a816` |
