@@ -582,3 +582,58 @@ Electron 43.7.7（内嵌 Node 24.21.0）。
 | `deepseek-harness-0.3.0-rc.5-linux-loong64.tar.gz` | 445,409,324 | `1a82a1bbc4f47d7a98d68b735d797e6d62b4a98a2726eadfc3ea4fa463327189` |
 | `deepseek-harness.desktop` | 288 | `37557123e839fe7099495f4738dcac66478a2fcc5c555ca698f32632f56c43eb` |
 | `install.sh` | 2,046 | `40e2bf471e8730f62fa3731ef3789f16a35de36beb97a119bbef8c72e772a816` |
+
+## 2026-12-27：构建 `dsh-v0.4.0-rc.1`（loong64，Electron 打包链）
+
+上游 `deepseek-ai/deepseek-harness` tag `dsh-v0.4.0-rc.1`（`a27af8b272`，2026-12-26），
+实机 Deepin 25 / loongarch64 / glibc 2.38，工具链 Node 24.22.3 + pnpm 11.28.5，
+Electron 43.7.7（上游 `apps/desktop` 声明 `^44.11.5`，沿用 rc.5 做法复用本地 43.7.7 发行版）。
+
+### 0.4.0 上游结构变化与配方调整
+
+- `apps/desktop/scripts/desktop-build-paths.mjs`：改为模块级 `TARGETS` 常量表 +
+  `unpackedDesktopPaths` 查表，旧的 `SUPPORTED_TARGETS` / `target === 'linux-x64'` 锚点消失。
+  → `apply-adaption.sh` 新增 0.4 候选锚点与 **P3c**（`${target}-unpacked`），`patch()` 支持
+  `optional=`；干净 rc.5 树回归 `--check` 仍全部命中。
+- `apps/desktop/scripts/package-target.ts`：新增 `win-arm64`、`builderArch` 支持空串（上游已带）。
+- `apps/desktop/scripts/desktop-upload-plan.ts` 在 0.4.0 已删除；`prepare.ts` 的
+  platform/arch 改为 `let platform` + `const [, arch] = target.split('-')`，`extractTar` 判定改成
+  `target.startsWith('win-')`。
+- `apply-adaption-0.3.sh` 重写为**跨版本容忍版**：每个改动点带候选锚点，上游结构已变（由
+  `apply-adaption.sh` 的 P3b/P3c 负责）的条目标 `optional` 静默跳过，失配即 exit 1 以便 CI 发现；另支持 `--check` 只读预检，
+  `audit-patches.sh` 与 `sync-upstream.sh` 的预检段已串成 base → 0.3 → extra 三段。
+  新增 3 条 0.4 专属项：`UPDATE_TARGETS` 登记 loong64、`desktop-website-installer.ts` 的
+  contentType 表、`resolveDesktopPackageTarget` 放行 loong64 构建主机。
+- `patches/dsh-0.4.0-rc.1-loong64-extra.patch`（12 文件 / 315 行）按 rc.5 补丁语义逐文件移植后
+  重新生成，并在干净基础态树上 `git apply --check` 验证通过；`apply-adaption-extra.sh` 按版本
+  自动选中该文件。
+- `update-runtime-lock.sh` 的一致性校验从 "targets == platforms" 改为 "platforms ⊆ targets"：
+  0.4.0 上游 lock 新增 `win-arm64`，但 `python/sdk-runtime/platforms.json` 未登记该平台（上游
+  自身就不一致），本机不产出该平台。
+- **编译器回退（0.4 新增卡点）**：`build:lib` 默认按机器选 TypeScript 7 原生实现（`tsrs` / 
+  `typescript7`），二者均无 linux-loong64 二进制。`build.sh` 现导出
+  `DSH_LEGACY_TYPESCRIPT_COMPILER=1` 回退到 TypeScript 6（JS 版 tsc）。
+- `apply-adaption.sh` 回填 pnpm 补丁时排除 `*-extra.patch`，并按目标树已有版本去重
+  `node-addon-native-custom-loader@0.1.9/0.1.10`（0.4.0 上游自带 0.1.10）。
+
+### 验证
+
+- `apply-adaption.sh` / `apply-adaption-0.3.sh` / `apply-adaption-extra.sh`：干净 `dsh-v0.4.0-rc.1`
+  树上 0 项失配，且与本次构建树逐文件比对**完全一致**（可复现）；重复执行幂等。
+- 受管依赖缺失 6 项（`@trycua/cua-driver`、`@anthropic-ai/claude-agent-sdk`、`jscpd`、
+  `@reflink/reflink`、`@oxc-resolver/binding`、`@ubjs/node` 的 linux-loong64-gnu），非致命。
+- Office 冒烟：`DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed`
+  （libreoffice-kit-wasm 0.2.4 注入生效）；sherpa-onnx / node-pty 复用既有 loong64 产物。
+- 文案补丁（app.asar 内计数）：`少女祈祷中` 4、`Girl praying` 4、`深度求索中` 0；
+  残留 `Deep diving` 1 处为文档文本，非界面文案。
+- `sha256sum -c SHA256SUMS`：5/5 通过；deb `Version: 0.4.0.rc.1-1`、`Architecture: loong64`、
+  `Installed-Size: 1492772`；pkg `zstd -t` 通过；tar.gz `gzip -t` 通过；
+  `runtime.json`：`desktopVersion=0.4.0-rc.1`、`node=24.22.3`、`python=3.12.15`、`pnpm=11.28.5`。
+
+### 本次产物
+
+| 文件 | 大小 (B) | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.4.0.rc.1-1_loong64.deb` | 398,178,190 | `9af34e722b74206ad194a5925b4444a3c8b3a0ffee5a667cee0010a7cba9a904` |
+| `deepseek-harness-0.4.0_rc.1-1-loong64.pkg.tar.zst` | 351,568,205 | `6f2d59214bcdc681f4151758f4df26cff16c2723a0efe629d6c2c210cadd9889` |
+| `deepseek-harness-0.4.0-rc.1-linux-loong64.tar.gz` | 446,182,857 | `940a71ecd6dfbea76bf04a46d05608bb74a34354b5516f105c800dae950bcb9f` |

@@ -70,6 +70,10 @@ fi
 # / gen-sha256sums 都按它解析源码树), 避免构建与打包作用于不同源码树
 export DSH_SRC_TREE="$LOCAL_DIR"
 
+# 0.4 起 build:lib 默认用原生编译器 tsrs/typescript7, 二者无 linux-loong64 二进制;
+# 与 build.sh 保持一致, 回退到 TypeScript 6 (JS 版 tsc)
+export DSH_LEGACY_TYPESCRIPT_COMPILER="${DSH_LEGACY_TYPESCRIPT_COMPILER:-1}"
+
 APPLY=0
 TARGET_TAG=""
 YES=0
@@ -249,6 +253,23 @@ if ! "$HERE/apply-adaption.sh" --check "$PRECHECK_DIR" > /tmp/dsh-adaption-check
   exit 1
 fi
 tail -1 /tmp/dsh-adaption-check.log
+# 0.3 增量适配与结构补丁的锚点依赖 base 补丁的结果, 在"base 已施加"的副本上预检,
+# 避免切完 tag、装完依赖才在 [3b]/[3c] 暴露失配
+PRECHECK_APPLIED="${PRECHECK_DIR}.applied"
+rm -rf "$PRECHECK_APPLIED"
+cp -a "$PRECHECK_DIR" "$PRECHECK_APPLIED"
+if "$HERE/apply-adaption.sh" "$PRECHECK_APPLIED" > /tmp/dsh-adaption-apply.log 2>&1 \
+  && { [[ ! -x "$HERE/apply-adaption-0.3.sh" ]] \
+       || "$HERE/apply-adaption-0.3.sh" --check "$PRECHECK_APPLIED" > /tmp/dsh-adaption-03-check.log 2>&1; } \
+  && "$HERE/apply-adaption-extra.sh" "$PRECHECK_APPLIED" > /tmp/dsh-adaption-extra.log 2>&1; then
+  [[ -f /tmp/dsh-adaption-03-check.log ]] && tail -1 /tmp/dsh-adaption-03-check.log
+else
+  cat /tmp/dsh-adaption-03-check.log /tmp/dsh-adaption-extra.log >&2 2>/dev/null || true
+  echo "错误: 0.3/补充补丁与 $TARGET_TAG 不兼容, 已中止; 工作树未做任何改动。" >&2
+  rm -rf "$PRECHECK_APPLIED"
+  exit 1
+fi
+rm -rf "$PRECHECK_APPLIED"
 if [[ "${DSH_SYNC_PRECHECK_ONLY:-0}" == 1 ]]; then
   echo "==> 仅预检模式: 工作树/stash 均未改动, 退出"
   exit 0

@@ -85,6 +85,12 @@ fi
 for pf in "$HERE"/patches/*.patch; do
   name="$(basename "$pf")"
   case "$name" in *extra.patch) continue ;; esac
+  # 与 apply-adaption.sh 同口径: 只回填目标树 pnpm-workspace.yaml 引用的 node-addon 版本
+  case "$name" in
+    node-addon-native-custom-loader@*.patch)
+      ver="${name#node-addon-native-custom-loader@}"; ver="${ver%.patch}"
+      grep -q "node-addon-native-custom-loader@${ver}:" "$REPO/pnpm-workspace.yaml" 2>/dev/null || continue ;;
+  esac
   [[ -f "$REPO/patches/$name" ]] || { cp "$pf" "$REPO/patches/$name"; echo "  补齐: patches/$name"; }
 done
 

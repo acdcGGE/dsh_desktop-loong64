@@ -32,6 +32,9 @@ export DSH_DESKTOP_ELECTRON_DIST="$ELECTRON_DIST"
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}"
 export DSH_DESKTOP_UNSIGNED=1
+# 0.4 起 build:lib 默认走原生编译器 tsrs (Rust 版 tsc) / typescript7, 二者都没有
+# linux-loong64 二进制; 上游留了 DSH_LEGACY_TYPESCRIPT_COMPILER 开关回退到 TypeScript 6 (JS 版 tsc)。
+export DSH_LEGACY_TYPESCRIPT_COMPILER="${DSH_LEGACY_TYPESCRIPT_COMPILER:-1}"
 # node-gyp 编译 node-pty 等原生模块时需下载 Node 头文件; nodejs.org 在国内常不可达,
 # 默认走 npmmirror 镜像 (node-gyp 原生识别 NODEJS_ORG_MIRROR)。
 # 注意: prepare-dsh.ts 会把 XDG_CACHE_HOME 重定向到每次清空的构建临时目录,

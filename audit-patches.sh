@@ -61,20 +61,43 @@ if ! git -C "$LOCAL_DIR" archive "$TAG" | tar -x -C "$TMP"; then
 fi
 
 LOG="$(mktemp)"
-trap 'rm -rf "$TMP" "$LOG"' EXIT
+TMP2="$(mktemp -d)"
+trap 'rm -rf "$TMP" "$TMP2" "$LOG" "$LOG3"' EXIT
+LOG3="$(mktemp)"
+
+echo "--- [1/3] apply-adaption.sh"
 "$HERE/apply-adaption.sh" --check "$TMP" >"$LOG" 2>&1
 rc=$?
 case "$rc" in
-  0)
-    grep -E "^==> 预检通过" "$LOG"
-    exit 0
-    ;;
-  10)
-    cat "$LOG"
-    exit 1
-    ;;
-  *)
-    cat "$LOG" >&2
-    exit 2
-    ;;
+  0) grep -E "^==> 预检通过" "$LOG" ;;
+  10) cat "$LOG"; exit 1 ;;
+  *) cat "$LOG" >&2; exit 2 ;;
 esac
+
+# 0.3/结构补丁的锚点依赖 base 补丁的结果, 因此在"base 已施加"的副本上预检
+rm -rf "$TMP2"; cp -a "$TMP" "$TMP2"
+"$HERE/apply-adaption.sh" "$TMP2" >/dev/null 2>&1 || { echo "错误: base 补丁无法施加到导出树" >&2; exit 2; }
+
+echo "--- [2/3] apply-adaption-0.3.sh"
+if [[ -x "$HERE/apply-adaption-0.3.sh" ]]; then
+  "$HERE/apply-adaption-0.3.sh" --check "$TMP2" >"$LOG3" 2>&1
+  rc=$?
+  case "$rc" in
+    0) grep -E "^==> 预检结果" "$LOG3" ;;
+    *) cat "$LOG3"; exit 1 ;;
+  esac
+else
+  echo "  (无 apply-adaption-0.3.sh, 跳过)"
+fi
+
+echo "--- [3/3] apply-adaption-extra.sh"
+"$HERE/apply-adaption-extra.sh" "$TMP2" >"$LOG3" 2>&1
+rc=$?
+case "$rc" in
+  0) grep -E "^==> 补充适配完成" "$LOG3" ;;
+  *) cat "$LOG3" >&2; echo "错误: 补充补丁与该 tag 不兼容" >&2; exit 1 ;;
+esac
+
+echo
+echo "=== 三套适配均可在 $TAG 上干净施加 ==="
+exit 0

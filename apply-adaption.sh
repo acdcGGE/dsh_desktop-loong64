@@ -114,7 +114,7 @@ def write(p, s):
         with open(os.path.join(repo, p), 'w', encoding='utf-8') as f:
             f.write(s)
 
-def patch(pid, p, old, new=None, all_occurrences=False):
+def patch(pid, p, old, new=None, all_occurrences=False, optional=False):
     """幂等替换。old 可以是字符串, 也可以是 [(old, new), ...] 候选列表:
     上游重构代码块时按顺序试每个候选, 命中的那个决定写入内容, 因此同一个补丁
     可同时兼容多个上游 tag (例如 rc.5 的三元写法与 rc.1 的查表写法)。
@@ -123,6 +123,7 @@ def patch(pid, p, old, new=None, all_occurrences=False):
     marker, 幂等性由 "new 已存在则跳过" 保证。
     """
     variants = [(old, new)] if isinstance(old, str) else list(old)
+    # optional=True: 该补丁只适用特定上游版本结构, 锚点不存在时静默跳过, 不计入预检失败
     marker = f'loong64-adaption[{pid}]'
     s = read(p)
     # new 已存在说明此前打过(部分补丁的目标文本不含 marker, 只能整体比对)
@@ -141,6 +142,9 @@ def patch(pid, p, old, new=None, all_occurrences=False):
             return
         counts.append(cnt)
     msg = f"错误: {p} [{pid}] 的 {len(variants)} 个候选全部失配 (各出现 {counts} 次)"
+    if optional:
+        print(f"  [跳过-不适用] {p} [{pid}] 上游无该结构")
+        return
     if _IS_03_PLUS and pid in SUPERSEDED_03:
         # 0.3+ 已由 apply-adaption-0.3.sh / 补充补丁接管, 不计入预检失败
         print(f"  [跳过-0.3已重构] {p} [{pid}]")
@@ -215,7 +219,29 @@ patch('P3b', 'apps/desktop/scripts/desktop-build-paths.mjs', [
     'linux-loong64': { platform: 'linux', arch: 'loong64' },  // loong64-adaption[P3b]
   })
   return targets[target]"""),
+  # 上游 0.4.0: 改为模块级 TARGETS 常量表 (无局部 targets 变量, assert 走 Object.hasOwn)
+  ("""  'win-x64': { platform: 'win32', arch: 'x64' },
+})""",
+   """  'win-x64': { platform: 'win32', arch: 'x64' },
+  'linux-loong64': { platform: 'linux', arch: 'loong64' },  // loong64-adaption[P3b]
+})"""),
 ])
+
+# 0.4.0 起 unpackedDesktopPaths 改成按 target 查表; 未登记的目标目录为 undefined,
+# join() 会直接抛错, 故 loong64 走 `${target}-unpacked` (electron-builder 按 arch 命名)
+patch('P3c', 'apps/desktop/scripts/desktop-build-paths.mjs',
+"""  const directories = {
+    'win-x64': 'win-unpacked', 'win-arm64': 'win-arm64-unpacked', 'linux-x64': 'linux-unpacked',
+    'mac-x64': 'mac', 'mac-arm64': 'mac-arm64',
+  }
+  const directory = join(artifacts, directories[target])""",
+"""  const directories = {
+    'win-x64': 'win-unpacked', 'win-arm64': 'win-arm64-unpacked', 'linux-x64': 'linux-unpacked',
+    'mac-x64': 'mac', 'mac-arm64': 'mac-arm64',
+  }
+  // loong64-adaption[P3c]: electron-builder 按 arch 生成 linux-<arch>-unpacked 目录
+  const directory = join(artifacts, target === 'linux-loong64' ? `${target}-unpacked` : directories[target])""",
+  optional=True)
 
 # ---------------------------------------------------------------- P4 package-target.ts
 print("P4 package-target.ts: TARGETS 增加 linux-loong64")
@@ -360,6 +386,18 @@ patch('P6d', 'scripts/primary-runtime/prepare.ts', [
    """    const platform = target === 'win-x64' ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin'
     // loong64-adaption[P6d]: 增加 loong64 架构判定
     const arch = target.endsWith('-arm64') ? 'arm64' : target.endsWith('-loong64') ? 'loong64' : 'x64'"""),
+  # 上游 0.4.0: platform 改为赋值语句, arch 从 target.split('-') 取
+  ("""    let platform: NodeJS.Platform = 'darwin'
+    if (target.startsWith('win-')) platform = 'win32'
+    else if (target.startsWith('linux-')) platform = 'linux'
+    const [, arch] = target.split('-')
+    if (arch !== 'x64' && arch !== 'arm64') throw new Error(`primary runtime: unsupported architecture for ${target}`)""",
+   """    let platform: NodeJS.Platform = 'darwin'
+    if (target.startsWith('win-')) platform = 'win32'
+    else if (target.startsWith('linux-')) platform = 'linux'
+    const [, arch] = target.split('-')
+    // loong64-adaption[P6d]: 增加 loong64 架构判定
+    if (arch !== 'x64' && arch !== 'arm64' && arch !== 'loong64') throw new Error(`primary runtime: unsupported architecture for ${target}`)"""),
 ])
 
 # ---------------------------------------------------------------- P7 project-manager.ts (ripgrep shim)
@@ -637,14 +675,24 @@ patch('P18b', 'apps/desktop/scripts/prepare-cli.ts',
   if (platform !== 'win32') chmodSync(command, 0o755)""")
 
 print("P19 primary-runtime/prepare.ts: .tar.xz 归档交由系统 tar 解压 (node-tar 不识别 xz)")
-patch('P19', 'scripts/primary-runtime/prepare.ts',
-"""    if (target === 'win-x64') await extractZip(archive, { dir: staging })
+patch('P19', 'scripts/primary-runtime/prepare.ts', [
+  # 上游 rc.1~rc.5
+  ("""    if (target === 'win-x64') await extractZip(archive, { dir: staging })
     else await extractTar({ file: archive, cwd: staging })""",
 """    if (target === 'win-x64') await extractZip(archive, { dir: staging })
     // loong64-adaption[P19]: node-tar 不识别 xz, 交由系统 tar -xJf 解压
     // (下载缓存按 sha256 命名, 没有扩展名, 因此按原始文件名判断)
     else if (filename.endsWith('.tar.xz')) execFileSync('tar', ['-xJf', archive, '-C', staging])
-    else await extractTar({ file: archive, cwd: staging })""")
+    else await extractTar({ file: archive, cwd: staging })"""),
+  # 上游 0.4.0: win-x64 判定改为 startsWith('win-')
+  ("""    if (target.startsWith('win-')) await extractZip(archive, { dir: staging })
+    else await extractTar({ file: archive, cwd: staging })""",
+   """    if (target.startsWith('win-')) await extractZip(archive, { dir: staging })
+    // loong64-adaption[P19]: node-tar 不识别 xz, 交由系统 tar -xJf 解压
+    // (下载缓存按 sha256 命名, 没有扩展名, 因此按原始文件名判断)
+    else if (filename.endsWith('.tar.xz')) execFileSync('tar', ['-xJf', archive, '-C', staging])
+    else await extractTar({ file: archive, cwd: staging })"""),
+])
 
 print("P20 tool-workspace-dependencies: runtime manifest 的 arch 白名单增加 loong64")
 patch('P20', 'packages/skill/tool-workspace-dependencies/src/index.ts',
@@ -909,6 +957,15 @@ restored=0
 for pf in "$ADAPTION_DIR"/patches/*.patch; do
   [[ -f "$pf" ]] || continue
   name="$(basename "$pf")"
+  # 源码结构补丁不是 pnpm 依赖补丁, 由 apply-adaption-extra.sh 负责, 不回填
+  case "$name" in *-extra.patch) continue ;; esac
+  # node-addon-native-custom-loader: 只回填目标树 pnpm-workspace.yaml 实际引用的版本,
+  # 避免把 0.1.9 塞进引用 0.1.10 的新版树 (0.4 起上游自带 0.1.10 补丁)
+  case "$name" in
+    node-addon-native-custom-loader@*.patch)
+      ver="${name#node-addon-native-custom-loader@}"; ver="${ver%.patch}"
+      grep -q "node-addon-native-custom-loader@${ver}:" "$REPO/pnpm-workspace.yaml" 2>/dev/null || continue ;;
+  esac
   if [[ ! -f "$REPO/patches/$name" ]]; then
     cp "$pf" "$REPO/patches/$name"
     echo "  恢复: patches/$name"
