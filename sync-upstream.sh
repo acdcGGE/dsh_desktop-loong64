@@ -70,10 +70,6 @@ fi
 # / gen-sha256sums 都按它解析源码树), 避免构建与打包作用于不同源码树
 export DSH_SRC_TREE="$LOCAL_DIR"
 
-# 0.4 起 build:lib 默认用原生编译器 tsrs/typescript7, 二者无 linux-loong64 二进制;
-# 与 build.sh 保持一致, 回退到 TypeScript 6 (JS 版 tsc)
-export DSH_LEGACY_TYPESCRIPT_COMPILER="${DSH_LEGACY_TYPESCRIPT_COMPILER:-1}"
-
 APPLY=0
 TARGET_TAG=""
 YES=0
@@ -368,7 +364,15 @@ echo "==> [6c/11] build-node-pty.sh"
 DSH_FORCE_PTY="${DSH_FORCE_PTY:-1}" "$HERE/build-node-pty.sh" || { echo "build-node-pty 失败"; exit 1; }
 fi
 
-echo "==> [7/11] pnpm run build:lib"
+# 与 build.sh 一致: typescript7 的 linux-loong64 平台包可用则用它, 否则回退 TypeScript 6
+if [[ -z "${DSH_TYPESCRIPT_COMPILER:-}" && -z "${DSH_LEGACY_TYPESCRIPT_COMPILER:-}" ]]; then
+  if ( cd "$LOCAL_DIR" && DSH_TYPESCRIPT_COMPILER=typescript7 node scripts/tsc-compat/bin.ts --version >/dev/null 2>&1 ); then
+    export DSH_TYPESCRIPT_COMPILER=typescript7
+  else
+    export DSH_LEGACY_TYPESCRIPT_COMPILER=1
+  fi
+fi
+echo "==> [7/11] pnpm run build:lib (编译器: ${DSH_TYPESCRIPT_COMPILER:-typescript6})"
 ( cd "$LOCAL_DIR" && pnpm run build:lib ) || { echo "build:lib 失败"; exit 1; }
 
 echo "==> [8/11] pnpm run build:desktop"

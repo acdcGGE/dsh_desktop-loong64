@@ -637,3 +637,22 @@ Electron 43.7.7（上游 `apps/desktop` 声明 `^44.11.5`，沿用 rc.5 做法�
 | `deepseek-harness_0.4.0.rc.1-1_loong64.deb` | 398,178,190 | `9af34e722b74206ad194a5925b4444a3c8b3a0ffee5a667cee0010a7cba9a904` |
 | `deepseek-harness-0.4.0_rc.1-1-loong64.pkg.tar.zst` | 351,568,205 | `6f2d59214bcdc681f4151758f4df26cff16c2723a0efe629d6c2c210cadd9889` |
 | `deepseek-harness-0.4.0-rc.1-linux-loong64.tar.gz` | 446,182,857 | `940a71ecd6dfbea76bf04a46d05608bb74a34354b5516f105c800dae950bcb9f` |
+
+## 2026-12-27：TypeScript 编译器选型（typescript7 native 可用，不必移植）
+
+上游 0.4 起 `tsc-compat` 按环境选编译器（`scripts/typescript-compiler.ts`）：
+`CI` → `typescript7`（官方 native），其余（本地）→ `tsrs`（oxc-project 的 Rust 移植版）。
+
+- `tsrs` 只发布 8 个平台（darwin/win32/linux × x64/arm64，gnu/musl），**没有 linux-loong64**，
+  本地档在龙芯上直接报 `Cannot find the optional dependency @tsrs/linux-loong64-gnu`。
+- `typescript7` 自 `7.1.2` 起提供 `@typescript/typescript-linux-loong64`：ELF LoongArch、
+  静态链接的 Go 二进制（26.3 MB），pnpm 作为 optionalDependency 正常装入
+  （`.pnpm/@typescript+typescript-linux-loong64@7.1.2`），无需手工补包。
+- 实测 `tsc-compat -p tsconfig.host.json --noEmit`：`typescript7` 8.3 s 通过（rc=0，无诊断）；
+  `typescript6` 到 83 s 仍未完成（终止）。
+- `DSH_TYPESCRIPT_COMPILER=typescript7 pnpm run build:lib` 全链 284.8 s 通过，
+  瓶颈在 rolldown/tsdown 打包（单包 17–27 s），不在编译阶段。
+
+配方改动：`build.sh` 与 `sync-upstream.sh` 不再无条件设 `DSH_LEGACY_TYPESCRIPT_COMPILER=1`，
+改为在 `build:lib`/`[7/11]` 之前探测 `typescript7` 是否可拉起，可用则选中、不可用才回退
+TypeScript 6；外部显式设置 `DSH_TYPESCRIPT_COMPILER` 或 `DSH_LEGACY_TYPESCRIPT_COMPILER` 时尊重外部选择。

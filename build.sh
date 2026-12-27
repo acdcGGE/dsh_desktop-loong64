@@ -32,9 +32,6 @@ export DSH_DESKTOP_ELECTRON_DIST="$ELECTRON_DIST"
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=3072}"
 export DSH_DESKTOP_UNSIGNED=1
-# 0.4 起 build:lib 默认走原生编译器 tsrs (Rust 版 tsc) / typescript7, 二者都没有
-# linux-loong64 二进制; 上游留了 DSH_LEGACY_TYPESCRIPT_COMPILER 开关回退到 TypeScript 6 (JS 版 tsc)。
-export DSH_LEGACY_TYPESCRIPT_COMPILER="${DSH_LEGACY_TYPESCRIPT_COMPILER:-1}"
 # node-gyp 编译 node-pty 等原生模块时需下载 Node 头文件; nodejs.org 在国内常不可达,
 # 默认走 npmmirror 镜像 (node-gyp 原生识别 NODEJS_ORG_MIRROR)。
 # 注意: prepare-dsh.ts 会把 XDG_CACHE_HOME 重定向到每次清空的构建临时目录,
@@ -85,7 +82,25 @@ python3 "$HERE/install-loong64-bindings.py"
 # 5b) node-pty 无 loong64 预编译, 用工具链 node 源码编译 pty.node
 "$HERE/build-node-pty.sh"
 
-# 6) 编译
+# 6) 编译 —— 先选 TypeScript 编译器。
+#    上游 0.4 起 build:lib 走 tsc-compat: CI 环境选 typescript7(官方 native), 本地选 tsrs
+#    (oxc-project 的 Rust 移植版)。tsrs 只发 8 个平台, 无 linux-loong64; 而官方 typescript7
+#    自 7.1.2 起提供 @typescript/typescript-linux-loong64 (静态 Go 二进制), pnpm 会作为
+#    optionalDependency 装入。探测可用则用 typescript7 (实测比 TypeScript 6 快一个数量级),
+#    否则回退 TypeScript 6 (JS 版 tsc)。DSH_TYPESCRIPT_COMPILER / DSH_LEGACY_TYPESCRIPT_COMPILER
+#    显式设置时尊重外部选择。
+if [[ -z "${DSH_TYPESCRIPT_COMPILER:-}" && -z "${DSH_LEGACY_TYPESCRIPT_COMPILER:-}" ]]; then
+  if ( cd "$DSH" && DSH_TYPESCRIPT_COMPILER=typescript7 node scripts/tsc-compat/bin.ts --version >/dev/null 2>&1 ); then
+    export DSH_TYPESCRIPT_COMPILER=typescript7
+  else
+    export DSH_LEGACY_TYPESCRIPT_COMPILER=1
+  fi
+fi
+if [[ "${DSH_TYPESCRIPT_COMPILER:-}" == typescript7 ]]; then
+  echo "==> TypeScript 编译器: typescript7 (官方 native)"
+elif [[ "${DSH_LEGACY_TYPESCRIPT_COMPILER:-}" == 1 ]]; then
+  echo "==> TypeScript 编译器: typescript6 (JS tsc, 慢速回退)"
+fi
 pnpm run build:lib
 pnpm run build:desktop
 
