@@ -73,7 +73,7 @@ export async function syncIdentity(root, { check = false } = {}) {
   const version = versions.dsh
   const appMin = version
   const appMaxExclusive = bumpPatch(version)
-  const fields = { dsh: versions.dsh, node: versions.nodeRuntime, version, platform: 'win32', arch: 'x64' }
+  const fields = { dsh: versions.dsh, node: versions.nodeRuntime, version, platform: 'win32', arch: 'x64', appMin, appMaxExclusive }
 
   const updatedVersions = {
     ...versions,
