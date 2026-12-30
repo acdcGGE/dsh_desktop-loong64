@@ -4,7 +4,7 @@
 
 ## 下一个 rc 处理
 
-### 1. 抬 `oxc-resolver` / `@oxc-resolver/binding-linux-loong64-gnu`（用户 2026-12-30 决定：下个版本抬）
+### 1. 抬 `oxc-resolver` / `@oxc-resolver/binding-linux-loong64-gnu`
 
 现状：上游 `pnpm-lock.yaml` 钉 `oxc-resolver@11.20.0`，随之钉的是同版本绑定
 `@oxc-resolver/binding-*@11.20.0`，其中 **没有 loong64 变体**（11.20.0 时代还没发这个平台）。
