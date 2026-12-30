@@ -656,3 +656,43 @@ Electron 43.7.7（上游 `apps/desktop` 声明 `^44.11.5`，沿用 rc.5 做法�
 配方改动：`build.sh` 与 `sync-upstream.sh` 不再无条件设 `DSH_LEGACY_TYPESCRIPT_COMPILER=1`，
 改为在 `build:lib`/`[7/11]` 之前探测 `typescript7` 是否可拉起，可用则选中、不可用才回退
 TypeScript 6；外部显式设置 `DSH_TYPESCRIPT_COMPILER` 或 `DSH_LEGACY_TYPESCRIPT_COMPILER` 时尊重外部选择。
+
+## 2026-12-30：构建 dsh-v0.4.0-rc.2
+
+上游 tag `dsh-v0.4.0-rc.2` = `29eacede0b60be1d4943f53ab40854d55a207ffd`（2026-12-29，Merge PR #11439 `fix/turn-tail-fork-gate`）。
+相对 rc.1 共 587 个文件改动（+2868 / −742），但**本配方补丁链触及的 12 个文件全部未变**，
+`patches/dsh-0.4.0-rc.1-loong64-extra.patch` 在 rc.2 基础态树上 `git apply` 干净通过，
+故按字节复制为 `patches/dsh-0.4.0-rc.2-loong64-extra.patch`（内容一致，仅版本定位不同），rc.1 版本保留供历史构建。
+
+**本版首次由 TypeScript 7 原生编译器生成产物**：`build.sh` 的编译器探测命中 `typescript7`
+（`@typescript/typescript-linux-loong64@7.1.2`，pnpm 作为 optionalDependency 自动装入），
+未走 TypeScript 6 回退。rc.1 的产物是 TS6 生成的，两者产物差异主要来自编译器。
+
+构建链（`build.sh`，全链约 24 分钟，10:05 → 10:29）：
+适配三步 → 原生资源（Office WASM / sherpa-onnx）→ node-addon-system → runtime 锁 →
+缓存预填 → `pnpm install` → 补 loong64 绑定 → node-pty → `build:lib`(TS7) → `build:desktop` →
+`package-desktop` → `make-deb` / `make-pkg` / `make-dist`。`BUILD_EXIT=0`。
+
+产物（`dist/`，`sha256sum -c` 5/5 通过，`zstd -t` / `gzip -t` 通过，
+deb `Version: 0.4.0.rc.2-1` / `Architecture: loong64` / `Installed-Size: 1492824`）：
+
+| 文件 | 大小 (B) | SHA256 |
+| --- | --- | --- |
+| `deepseek-harness_0.4.0.rc.2-1_loong64.deb` | 398,108,274 | `9a0e57cceecf1500977892e5e484276d8ffa7494f29b398569e3cb1422832c14` |
+| `deepseek-harness-0.4.0_rc.2-1-loong64.pkg.tar.zst` | 351,552,805 | `f4736a1c5a19f0107c25e5ea426806172820899cbd9f77f1812dc44834463ee1` |
+| `deepseek-harness-0.4.0-rc.2-linux-loong64.tar.gz` | 446,215,437 | `3e5653ecf6928d107eb045561100b7ab44fd3f305e83226eea0588290cf88d17` |
+| `deepseek-harness.desktop` | 288 | `37557123e839fe7099495f4738dcac66478a2fcc5c555ca698f32632f56c43eb` |
+| `install.sh` | 2,046 | `40e2bf471e8730f62fa3731ef3789f16a35de36beb97a119bbef8c72e772a816` |
+
+包内 `resources/runtime/primary-runtime/runtime.json`：`desktopVersion=0.4.0-rc.2`、`platform=linux`、
+`arch=loong64`、`node=24.22.3`、`python=3.12.15`、`pnpm=11.28.5`、
+`payloadDigest=417586378a1e6295cecf81bee819c3153562c2e8627d747cc64c98e81d6295d8`（与 rc.1 相同，运行时负载未变）。
+
+`app.asar` 文案计数：`少女祈祷中` 4、`Girl praying` 4、`深度求索中` 0、残留 `Deep diving` 1（文档文本）。
+
+受管依赖缺失 6 项（非致命，与 rc.1 同清单）：`@trycua/cua-driver-linux-loong64-gnu@0.28.0`、
+`@anthropic-ai/claude-agent-sdk-linux-loong64-gnu@0.3.263`、`jscpd-linux-loong64-gnu@5.1.2`、
+`@reflink/reflink-linux-loong64-gnu@0.1.19`、`@oxc-resolver/binding-linux-loong64-gnu@11.20.0`
+（镜像有 11.24.2/11.25.0/11.25.1，但 lock 钉 11.20.0）、`@ubjs/node-linux-loong64-gnu@0.31.0-3`。
+
+已知落差：Electron 仍为 43.7.7（上游声明 `^44.11.5`，`darkyzhou/electron-loong64` 仍无 44.x）。
